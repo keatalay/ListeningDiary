@@ -1,9 +1,10 @@
 'use strict';
-// Mac menu bar app: runs the Listening Diary server in the background and puts
-// a record icon in the menu bar. No windows; the diary opens in the browser.
+// Mac menu bar app: runs the Listening Diary server in the background, puts a
+// record icon in the menu bar, and shows the diary in its own app window.
+// The server also stays reachable from other devices' browsers on the network.
 const fs = require('fs');
 const path = require('path');
-const { app, Tray, Menu, shell, dialog, nativeImage } = require('electron');
+const { app, Tray, Menu, shell, dialog, nativeImage, BrowserWindow, screen, nativeTheme } = require('electron');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); return; }
 
@@ -30,6 +31,7 @@ function log(...args) {
 }
 
 let tray = null;
+let win = null;
 let diary = null; // result of startApp
 let url = null;
 
@@ -52,12 +54,13 @@ function buildMenu() {
   const menu = Menu.buildFromTemplate([
     ...statusLines().map(label => ({ label: label.length > 70 ? label.slice(0, 69) + '…' : label, enabled: false })),
     { type: 'separator' },
-    { label: 'Open Diary', enabled: !!url, click: () => shell.openExternal(url) },
-    { label: 'Add a Listen…', enabled: !!url, click: () => shell.openExternal(url + '/add') },
+    { label: 'Open Diary', enabled: !!url, click: () => openWindow('/') },
+    { label: 'Add a Listen…', enabled: !!url, click: () => openWindow('/add') },
     { type: 'separator' },
     { label: 'Start at Login', type: 'checkbox', checked: openAtLogin, click: item => app.setLoginItemSettings({ openAtLogin: item.checked }) },
     { label: 'Advanced', submenu: [
       { label: `Web address: ${url || '…'}`, enabled: false },
+      { label: 'Open in Browser', enabled: !!url, click: () => shell.openExternal(url) },
       { label: settings.roonCore ? `Roon Core: ${settings.roonCore}` : 'Roon Core: found automatically', enabled: false },
       { label: 'Open Data Folder', click: () => shell.openPath(dataDir) },
       { label: 'Open Log', click: () => shell.openPath(logFile) },
@@ -75,8 +78,101 @@ function buildMenu() {
 // Don't swap the menu out while it's open.
 function refreshMenu() { if (tray && !menuOpen) tray.setContextMenu(buildMenu()); }
 
+// ---- App window -----------------------------------------------------------
+
+function isOurUrl(u) {
+  try { return url && new URL(u).origin === new URL(url).origin; } catch { return false; }
+}
+
+function savedBounds() {
+  const b = readSettings().windowBounds;
+  if (!b) return { width: 900, height: 820 };
+  // Ignore saved bounds that are no longer on any screen (e.g. a disconnected monitor).
+  const visible = screen.getAllDisplays().some(d => {
+    const a = d.workArea;
+    return b.x < a.x + a.width && b.x + b.width > a.x && b.y < a.y + a.height && b.y + b.height > a.y;
+  });
+  return visible ? b : { width: b.width, height: b.height };
+}
+
+function openWindow(pathname = '/') {
+  if (!url) return;
+  const target = url + pathname;
+  if (win && !win.isDestroyed()) {
+    if (win.webContents.getURL() !== target) win.loadURL(target);
+    if (win.isMinimized()) win.restore();
+    win.show(); win.focus();
+    return;
+  }
+  win = new BrowserWindow({
+    ...savedBounds(),
+    minWidth: 420, minHeight: 400,
+    title: 'Listening Diary',
+    show: false,
+    // Match the page's light/dark background to avoid a white flash while loading.
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#161617' : '#fafafa',
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+
+  // Pages of the diary stay in the window; anything else (MusicBrainz, GitHub…) opens in the browser.
+  win.webContents.setWindowOpenHandler(({ url: u }) => {
+    if (isOurUrl(u)) { win.loadURL(u); } else { shell.openExternal(u); }
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (e, u) => { if (!isOurUrl(u)) { e.preventDefault(); shell.openExternal(u); } });
+
+  win.once('ready-to-show', () => win.show());
+  const save = () => {
+    if (!win || win.isDestroyed() || win.isMinimized() || win.isFullScreen()) return;
+    writeSettings({ ...readSettings(), windowBounds: win.getBounds() });
+  };
+  win.on('resized', save);
+  win.on('moved', save);
+  win.on('close', save);
+  win.on('closed', () => {
+    win = null;
+    // Back to a menu-bar-only app when the window is closed.
+    if (process.platform === 'darwin' && app.dock) app.dock.hide();
+  });
+
+  if (process.platform === 'darwin' && app.dock) app.dock.show();
+  win.loadURL(target);
+}
+
+function buildAppMenu() {
+  // A standard menu so Cmd-C/V/A, Cmd-W, Cmd-R and friends work in the window.
+  const nav = p => () => openWindow(p);
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { label: app.name, submenu: [
+      { role: 'about' }, { type: 'separator' },
+      { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' },
+      { label: 'Quit Listening Diary', accelerator: 'Command+Q', click: () => app.quit() },
+    ] },
+    { label: 'File', submenu: [
+      { label: 'Add a Listen…', accelerator: 'CmdOrCtrl+N', click: nav('/add') },
+      { type: 'separator' },
+      { role: 'close' },
+    ] },
+    { role: 'editMenu' },
+    { label: 'View', submenu: [
+      { label: 'Diary', accelerator: 'CmdOrCtrl+1', click: nav('/') },
+      { label: 'Add a Listen', accelerator: 'CmdOrCtrl+2', click: nav('/add') },
+      { type: 'separator' },
+      { role: 'reload' }, { type: 'separator' },
+      { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' },
+      { role: 'togglefullscreen' },
+    ] },
+    { label: 'History', submenu: [
+      { label: 'Back', accelerator: 'CmdOrCtrl+[', click: () => win && win.webContents.navigationHistory.canGoBack() && win.webContents.navigationHistory.goBack() },
+      { label: 'Forward', accelerator: 'CmdOrCtrl+]', click: () => win && win.webContents.navigationHistory.canGoForward() && win.webContents.navigationHistory.goForward() },
+    ] },
+    { role: 'windowMenu' },
+  ]));
+}
+
 async function start() {
   if (process.platform === 'darwin' && app.dock) app.dock.hide();
+  buildAppMenu();
 
   const icon = nativeImage.createFromPath(path.join(__dirname, 'assets', 'trayTemplate.png'));
   icon.setTemplateImage(true);
@@ -109,13 +205,15 @@ async function start() {
     dialog.showErrorBox('Listening Diary could not start', msg);
   }
   refreshMenu();
-  if (firstRun && url) shell.openExternal(url);
+  if (firstRun && url) openWindow('/');
 
   // Keep the status lines fresh while the app runs.
   setInterval(refreshMenu, 5000).unref();
 }
 
-app.on('second-instance', () => { if (url) shell.openExternal(url); });
+app.on('second-instance', () => openWindow('/'));
+// Opening the app again from Finder/Spotlight/Dock while it runs shows the window.
+app.on('activate', () => openWindow('/'));
 app.on('window-all-closed', e => e.preventDefault()); // there are no windows; stay running
 app.on('before-quit', () => { if (diary) { log('[app] quitting'); diary.stop(); diary = null; } });
 app.whenReady().then(start);

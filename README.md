@@ -16,10 +16,12 @@ add listens by hand for vinyl, CDs, tapes and anything played outside Roon.
    (that's how it finds your Roon Core).
 5. In Roon, open **Settings > Extensions** and click **Enable** next to **Listening Diary**.
 
-A record icon appears in the menu bar. From there: **Open Diary**, **Add a Listen…**,
-**Start at Login** (on by default), and **Advanced** for the data folder, log and settings.
-The diary itself is a web page at http://localhost:8080, which also works from other devices at
-`http://<mac-name>.local:8080`.
+A record icon appears in the menu bar. From there: **Open Diary** and **Add a Listen…** open
+the diary in its own window, **Start at Login** (on by default), and **Advanced** for the data
+folder, log and settings. While the window is open the app also shows in the Dock and Cmd-Tab;
+closing the window leaves it running in the menu bar. Shortcuts: ⌘1 diary, ⌘2 / ⌘N add a listen.
+
+Other devices on your network can still open the diary in a browser at `http://<mac-name>.local:8080`.
 
 Your data lives in `~/Library/Application Support/Listening Diary/` (back it up, Time Machine does).
 
