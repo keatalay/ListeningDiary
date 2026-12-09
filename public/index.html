@@ -5,130 +5,252 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Listening Diary</title>
 <link rel="stylesheet" href="/style.css">
+<script src="/common.js" defer></script>
 </head>
 <body>
-<header>
-  <h1>Listening Diary</h1>
-  <nav><a href="/" aria-current="page">Diary</a> <a href="/review">To review <span class="count" id="nav-count" hidden></span></a> <a href="/add">Add a listen</a></nav>
-  <p id="status" class="muted">Checking Roon connection…</p>
-</header>
+<header id="top"></header>
+<div class="diary-layout">
 <main>
-  <section id="now" hidden>
-    <h2>In progress</h2>
-    <ul id="now-list"></ul>
-  </section>
+  <p id="status" class="muted"></p>
+  <section id="now" aria-label="Now Playing" hidden></section>
+  <div class="toolbar">
+    <input id="q" type="search" placeholder="Search artist or album" aria-label="Search the diary" autocomplete="off">
+    <select id="format" aria-label="Format">
+      <option value="">All formats</option>
+    </select>
+    <select id="jump" aria-label="Jump to month"><option value="">Jump to…</option></select>
+  </div>
+  <div class="loadmore" id="newer" hidden><button class="btn secondary small" id="newer-btn">Show newer listens</button> <button class="linkbtn" id="latest-btn" style="margin-left:14px">Back to latest</button></div>
   <section id="diary"><p class="muted">Loading…</p></section>
+  <div id="sentinel"></div>
+  <div class="loadmore" id="older-status"></div>
 </main>
+<nav class="timeline" id="timeline" aria-label="Jump to a month"></nav>
+</div>
 <script>
-const fmtDay = new Intl.DateTimeFormat(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-const fmtTime = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
-const FORMAT_LABEL = { roon: 'Roon', vinyl: 'Vinyl', cd: 'CD', cassette: 'Cassette', streaming: 'Streaming', digital_file: 'Digital file', radio: 'Radio', live: 'Live', other: 'Other' };
+document.addEventListener('DOMContentLoaded', () => {
+const { el } = LD;
+const PAGE = 100;
+const monthName = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
+const monthShort = new Intl.DateTimeFormat(undefined, { month: 'short' });
+const dayName = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+const $ = id => document.getElementById(id);
 
-function el(tag, attrs = {}, ...kids) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) if (v != null) e.setAttribute(k, v);
-  for (const k of kids) if (k != null) e.append(k);
-  return e;
-}
-
-// Date-only manual entries ('YYYY-MM-DD') have no time; keep them on their own calendar day.
-function parseWhen(s) {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) { const [y, m, d] = s.split('-').map(Number); return { date: new Date(y, m - 1, d), hasTime: false }; }
-  return { date: new Date(s), hasTime: true };
-}
-
-async function loadStatus() {
-  const s = await fetch('/api/status').then(r => r.json());
-  const st = document.getElementById('status');
-  if (!s.roon) st.textContent = 'Roon tracking is turned off.';
-  else if (s.roon.paired) st.textContent = `Connected to Roon Core "${s.roon.core_name}".`;
-  else st.textContent = 'Not connected to Roon yet. Enable "Listening Diary" in Roon > Settings > Extensions. If it isn’t listed there, set your Core’s address under the menu bar icon > Advanced > Edit Settings.';
-  const c = document.getElementById('nav-count');
-  c.textContent = s.pending_review; c.hidden = !s.pending_review;
-  const now = document.getElementById('now'), list = document.getElementById('now-list');
-  // Each item gets a timer that ticks locally between status refreshes while playing.
-  const fetchedAt = Date.now();
-  list.replaceChildren(...s.in_progress.map(p => {
-    const timer = el('span', { class: 'timer' + (p.playing ? '' : ' paused') });
-    timer.dataset.base = p.played_seconds; timer.dataset.since = fetchedAt; timer.dataset.playing = p.playing ? '1' : '';
-    return el('li', {}, timer,
-      el('span', {}, ` ${p.album} · ${p.zone_name} · ${p.tracks} track${p.tracks === 1 ? '' : 's'}${p.playing ? '' : ' (paused)'}`),
-      p.will_count ? el('span', { class: 'muted', title: 'Long enough to go to the review queue when it ends' }, ' · ✓ counts') : null);
+// ---- Now Playing cards ----------------------------------------------------------
+let npFetchedAt = Date.now();
+function renderNow(list) {
+  npFetchedAt = Date.now();
+  const now = $('now');
+  now.replaceChildren(...list.map(p => {
+    const timer = el('span', { class: 'timer' + (p.playing ? '' : ' paused'), 'data-base': p.played_seconds, 'data-playing': p.playing ? '1' : '' });
+    const bar = el('i', { 'data-seek': p.track_seek ?? '', 'data-len': p.track_length ?? '', 'data-playing': p.playing ? '1' : '' });
+    return el('a', { class: 'np-card', href: '/now-playing?zone=' + encodeURIComponent(p.zone_id) },
+      LD.cover(p.image_key ? '/art/' + encodeURIComponent(p.image_key) : null, 200),
+      el('div', { class: 'info' },
+        el('div', { class: 'label' }, el('span', { class: 'eq' + (p.playing ? '' : ' paused'), 'aria-hidden': 'true' }, el('i'), el('i'), el('i')),
+          p.playing ? 'Now Playing' : 'Paused', el('span', { class: 'muted' }, '· ' + p.zone_name)),
+        el('div', { class: 'album' }, p.album),
+        el('div', { class: 'artist muted' }, p.album_artist),
+        p.track ? el('div', { class: 'track' }, '♪ ', p.track) : null,
+        p.track_length ? el('div', { class: 'progress' }, bar) : null),
+      el('div', { style: 'text-align:right;flex:none' }, timer, el('div', { class: 'meta' }, p.will_count ? 'counts as a listen' : 'listening')),
+      el('span', { class: 'chev', 'aria-hidden': 'true' }, '›'));
   }));
-  tickTimers();
-  now.hidden = s.in_progress.length === 0;
-  return s.in_progress.length;
+  now.hidden = list.length === 0;
+  tick();
 }
-
-function fmtDuration(sec) {
-  sec = Math.max(0, Math.floor(sec));
-  const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s2 = sec % 60;
-  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s2).padStart(2, '0');
-}
-function tickTimers() {
-  for (const t of document.querySelectorAll('#now-list .timer')) {
-    const extra = t.dataset.playing ? (Date.now() - Number(t.dataset.since)) / 1000 : 0;
-    t.textContent = fmtDuration(Number(t.dataset.base) + extra);
+function tick() {
+  const extra = (Date.now() - npFetchedAt) / 1000;
+  for (const t of document.querySelectorAll('#now .timer')) t.textContent = LD.fmtClock(Number(t.dataset.base) + (t.dataset.playing ? extra : 0));
+  for (const b of document.querySelectorAll('#now .progress i')) {
+    if (!b.dataset.len || b.dataset.seek === '') continue;
+    const pos = Math.min(Number(b.dataset.len), Number(b.dataset.seek) + (b.dataset.playing ? extra : 0));
+    b.style.width = (100 * pos / Number(b.dataset.len)) + '%';
   }
 }
-setInterval(tickTimers, 1000);
+setInterval(tick, 1000);
+LD.on('status', s => {
+  const st = $('status');
+  if (!s.roon) st.textContent = 'Roon tracking is turned off.';
+  else if (s.roon.paired) st.textContent = '';
+  else st.textContent = 'Not connected to Roon yet. Enable “Listening Diary” in Roon > Settings > Extensions. If it isn’t listed there, set your Core’s address under the menu bar icon > Advanced > Edit Settings.';
+  st.hidden = !st.textContent;
+  renderNow(s.now_playing || s.in_progress || []);
+});
 
-async function loadDiary() {
-  const listens = await fetch('/api/listens?limit=500').then(r => r.json());
-  const root = document.getElementById('diary');
-  if (!listens.length) { root.replaceChildren(el('p', { class: 'muted' }, 'No listens yet. Albums you play in Roon appear under “To review” first; you can also add one by hand.')); return; }
-  const days = new Map();
-  for (const l of listens) {
-    const w = parseWhen(l.listened_at);
-    const key = fmtDay.format(w.date);
-    if (!days.has(key)) days.set(key, []);
-    days.get(key).push({ ...l, w });
-  }
-  // Several listens of the same album on one day show as one row with "×N".
-  for (const [key, items] of days) {
-    const byAlbum = new Map();
-    for (const l of items) {
-      if (!byAlbum.has(l.album_id)) byAlbum.set(l.album_id, { ...l, repeats: [] });
-      byAlbum.get(l.album_id).repeats.push(l);
-    }
-    days.set(key, [...byAlbum.values()]);
-  }
-  root.replaceChildren(...[...days].map(([day, items]) => el('section', { class: 'day' },
-    el('h2', {}, day),
-    el('ul', { class: 'listens' }, ...items.map(l => {
-      const art = l.artwork_url ? el('img', { src: l.artwork_url, alt: '', loading: 'lazy' }) : el('div', { class: 'noart' });
-      const n = l.repeats.length;
-      const times = l.repeats.filter(r => r.w.hasTime).map(r => fmtTime.format(r.w.date)).reverse();
-      const meta = [
-        times.length ? times.join(', ') : null,
-        FORMAT_LABEL[l.format] || l.format || (l.source === 'roon' ? 'Roon' : 'Manual'),
-        l.service || null,
-        l.zone_name || null,
-        n === 1 && l.tracks_played ? `${l.tracks_played} tracks` : null,
-        n === 1 && l.played_seconds ? `${Math.round(l.played_seconds / 60)} min` : null,
-      ].filter(Boolean).join(' · ');
-      const del = el('button', { class: 'del', title: 'Remove this listen', 'aria-label': 'Remove this listen' }, '×');
-      // With repeats, × removes the most recent of them.
-      del.onclick = async () => { if (confirm(n > 1 ? `Remove the latest of ${n} listens of ${l.album_title} that day?` : `Remove this listen of ${l.album_title}?`)) { await fetch(`/api/listens/${l.id}`, { method: 'DELETE' }); loadDiary(); } };
-      return el('li', {}, art,
-        el('div', { class: 'info' },
-          el('div', { class: 'title' }, l.album_title, l.year ? el('span', { class: 'muted' }, ` (${l.year})`) : null,
-            n > 1 ? el('span', { class: 'repeat', title: `Listened ${n} times this day` }, `×${n}`) : null),
-          el('div', { class: 'artist' }, l.album_artist),
-          el('div', { class: 'meta muted' }, meta),
-          ...l.repeats.filter(r => r.notes).map(r => el('div', { class: 'notes' }, r.notes))),
-        del);
-    })))));
+// ---- Diary list ---------------------------------------------------------------
+// items: listens loaded so far, newest first. anchor: when jumped to a month,
+// the ISO time the list starts before (so newer ones aren't loaded yet).
+const state = { items: [], anchor: null, hasOlder: true, hasNewer: false, loading: false, q: '', format: '' };
+const params = extra => {
+  const p = new URLSearchParams({ limit: PAGE, ...extra });
+  if (state.q) p.set('q', state.q);
+  if (state.format) p.set('format', state.format);
+  return p;
+};
+const monthKey = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+
+async function reload({ keep = false } = {}) {
+  const want = keep ? Math.min(Math.max(state.items.length, PAGE), 1000) : PAGE;
+  const p = params(state.anchor ? { before: state.anchor } : {});
+  p.set('limit', want);
+  const rows = await LD.api('/api/listens?' + p);
+  state.items = rows;
+  state.hasOlder = rows.length === want;
+  state.hasNewer = !!state.anchor;
+  render();
+}
+async function loadOlder() {
+  if (state.loading || !state.hasOlder || !state.items.length) return;
+  state.loading = true;
+  $('older-status').textContent = 'Loading…';
+  try {
+    const last = state.items[state.items.length - 1];
+    const rows = await LD.api('/api/listens?' + params({ before: last.listened_at, before_id: last.id }));
+    state.items.push(...rows);
+    state.hasOlder = rows.length === PAGE;
+    render();
+  } finally { state.loading = false; }
+}
+async function loadNewer() {
+  const first = state.items[0];
+  if (!first) return reload();
+  const y = window.scrollY, h = document.body.scrollHeight;
+  const rows = await LD.api('/api/listens?' + params({ after: first.listened_at, after_id: first.id }));
+  state.items.unshift(...rows);
+  if (rows.length < PAGE) { state.hasNewer = false; state.anchor = null; }
+  render();
+  window.scrollTo(0, y + document.body.scrollHeight - h); // stay where you were
 }
 
-// Refresh status every 5 s while something is playing (to catch track changes), else every 30 s.
-let lastStatus = 0;
-async function poll() {
-  const active = await loadStatus().catch(() => 0);
-  if (Date.now() - lastStatus > 30000) { lastStatus = Date.now(); loadDiary(); }
-  setTimeout(poll, active ? 5000 : 30000);
+function render() {
+  const root = $('diary');
+  $('newer').hidden = !state.hasNewer;
+  $('older-status').textContent = state.hasOlder ? '' : (state.items.length > 20 ? 'That’s everything.' : '');
+  if (!state.items.length) {
+    root.replaceChildren(el('p', { class: 'empty muted' }, state.q || state.format
+      ? 'No listens match.'
+      : 'No listens yet. Albums you play in Roon appear under “To review” first; you can also add one by hand.'));
+    return;
+  }
+  // month -> day -> album (several listens of one album on one day are one row with ×N)
+  const months = new Map();
+  for (const l of state.items) {
+    const w = LD.parseWhen(l.listened_at);
+    const mk = monthKey(w.date), dk = w.date.toDateString();
+    if (!months.has(mk)) months.set(mk, { date: w.date, days: new Map(), n: 0 });
+    const m = months.get(mk); m.n++;
+    if (!m.days.has(dk)) m.days.set(dk, { date: w.date, albums: new Map() });
+    const day = m.days.get(dk);
+    if (!day.albums.has(l.album_id)) day.albums.set(l.album_id, { ...l, repeats: [] });
+    day.albums.get(l.album_id).repeats.push({ ...l, w });
+  }
+  const counts = new Map(monthsData.map(m => [m.month, m.count]));
+  root.replaceChildren(...[...months].map(([mk, m]) => el('section', { class: 'month', id: 'm-' + mk, 'data-month': mk },
+    el('h2', {}, monthName.format(m.date), el('span', { class: 'muted' }, LD.plural(counts.get(mk) || m.n, 'listen'))),
+    ...[...m.days.values()].map(day => el('section', { class: 'day' },
+      el('h3', {}, dayName.format(day.date)),
+      el('ul', { class: 'listens' }, ...[...day.albums.values()].map(row)))))));
+  highlightTimeline();
 }
-poll();
+
+function row(l) {
+  const n = l.repeats.length;
+  const times = l.repeats.filter(r => r.w.hasTime).map(r => LD.fmtTime.format(r.w.date)).reverse();
+  const formats = [...new Set(l.repeats.map(LD.formatLabel))];
+  const meta = [
+    times.length ? times.join(', ') : null,
+    formats.join(', '),
+    l.service || null,
+    l.zone_name || null,
+    n === 1 && l.tracks_played ? LD.plural(l.tracks_played, 'track') : null,
+    n === 1 && l.played_seconds ? LD.fmtMinutes(l.played_seconds) : null,
+  ].filter(Boolean).join(' · ');
+  return el('li', {}, el('a', { class: 'item', href: '/album/' + l.album_id },
+    LD.cover(l.artwork_url, 120),
+    el('div', { class: 'info' },
+      el('div', { class: 'title' }, l.album_title, l.year ? el('span', { class: 'muted' }, ` (${l.year})`) : null,
+        n > 1 ? el('span', { class: 'repeat', title: `Listened ${n} times this day` }, `×${n}`) : null),
+      el('div', { class: 'artist' }, l.album_artist),
+      el('div', { class: 'meta' }, meta),
+      ...l.repeats.filter(r => r.notes).map(r => el('div', { class: 'notes' }, r.notes)))));
+}
+
+// ---- Timeline (years and months with counts) ---------------------------------------
+let monthsData = [];
+async function loadMonths() {
+  const p = params({}); p.delete('limit');
+  monthsData = await LD.api('/api/listens/months?' + p);
+  const years = new Map();
+  for (const m of monthsData) {
+    const y = m.month.slice(0, 4);
+    if (!years.has(y)) years.set(y, []);
+    years.get(y).push(m);
+  }
+  const label = mk => { const [y, mo] = mk.split('-').map(Number); return new Date(y, mo - 1, 1); };
+  $('timeline').replaceChildren(...[...years].map(([y, ms]) => el('div', { class: 'yr', 'data-year': y },
+    el('a', { class: 'year', href: '#m-' + ms[0].month, onclick: e => { e.preventDefault(); jump(ms[0].month); } },
+      y, el('span', {}, ms.reduce((a, m) => a + m.count, 0))),
+    el('div', { class: 'months' }, ...ms.map(m => el('a', { class: 'mon', href: '#m-' + m.month, 'data-month': m.month,
+      onclick: e => { e.preventDefault(); jump(m.month); } }, monthShort.format(label(m.month)), el('span', {}, m.count)))))));
+  const sel = $('jump');
+  sel.replaceChildren(el('option', { value: '' }, 'Jump to…'), ...[...years].map(([y, ms]) => el('optgroup', { label: y },
+    ...ms.map(m => el('option', { value: m.month }, `${monthName.format(label(m.month))} (${m.count})`)))));
+  highlightTimeline();
+  if (state.items.length) render(); // month counts in headings
+}
+
+async function jump(mk) {
+  const loaded = document.getElementById('m-' + mk);
+  if (loaded) { scrollToMonth(loaded); return; }
+  const [y, m] = mk.split('-').map(Number);
+  state.anchor = new Date(y, m, 1).toISOString(); // start of the following month, local time
+  await reload();
+  const sec = document.getElementById('m-' + mk);
+  if (sec) scrollToMonth(sec);
+}
+function scrollToMonth(sec) {
+  const offset = document.querySelector('.top').offsetHeight + document.querySelector('.toolbar').offsetHeight;
+  window.scrollTo({ top: sec.getBoundingClientRect().top + window.scrollY - offset + 1, behavior: 'smooth' });
+}
+$('jump').onchange = e => { if (e.target.value) jump(e.target.value); e.target.value = ''; };
+
+// Mark the month at the top of the window in the timeline.
+function highlightTimeline() {
+  const offset = document.querySelector('.top').offsetHeight + document.querySelector('.toolbar').offsetHeight + 10;
+  let current = null;
+  for (const s of document.querySelectorAll('.month')) { if (s.getBoundingClientRect().top <= offset) current = s.dataset.month; else break; }
+  current = current || (document.querySelector('.month') || {}).dataset?.month;
+  for (const a of document.querySelectorAll('.timeline a.mon')) {
+    const on = a.dataset.month === current;
+    if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+  }
+  for (const y of document.querySelectorAll('.timeline .yr')) y.classList.toggle('current', !!current && current.startsWith(y.dataset.year));
+}
+let scrollRaf = 0;
+window.addEventListener('scroll', () => { cancelAnimationFrame(scrollRaf); scrollRaf = requestAnimationFrame(highlightTimeline); }, { passive: true });
+
+// ---- Search and filters -----------------------------------------------------------
+LD.api('/api/formats').then(fs => {
+  const used = new Set(['roon', ...fs.map(f => f.id)]);
+  $('format').append(...[...used].map(id => el('option', { value: id }, LD.FORMAT_LABEL[id] || id)));
+}).catch(() => {});
+let qTimer;
+$('q').addEventListener('input', () => {
+  clearTimeout(qTimer);
+  qTimer = setTimeout(() => { state.q = $('q').value.trim(); state.anchor = null; reload(); loadMonths(); }, 250);
+});
+$('format').onchange = () => { state.format = $('format').value; state.anchor = null; reload(); loadMonths(); };
+$('newer-btn').onclick = loadNewer;
+$('latest-btn').onclick = () => { state.anchor = null; reload(); window.scrollTo({ top: 0 }); };
+
+new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) loadOlder(); }, { rootMargin: '800px' }).observe($('sentinel'));
+
+// Something was added, accepted, edited or removed anywhere: refresh what's shown.
+LD.on('changed', () => { reload({ keep: true }); loadMonths(); });
+
+reload().then(loadMonths);
+});
 </script>
 </body>
 </html>

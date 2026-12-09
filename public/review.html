@@ -5,14 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>To review · Listening Diary</title>
 <link rel="stylesheet" href="/style.css">
+<script src="/common.js" defer></script>
 </head>
 <body>
-<header>
-  <h1>Listening Diary</h1>
-  <nav><a href="/">Diary</a> <a href="/review" aria-current="page">To review <span class="count" id="nav-count" hidden></span></a> <a href="/add">Add a listen</a></nav>
-  <p class="muted" id="intro">Albums played in Roon wait here. Accept the ones that were you and they go into the diary; reject the rest and they're deleted.</p>
-</header>
+<header id="top"></header>
 <main>
+  <h1 style="margin-top:24px">To review</h1>
+  <p class="muted lede">Albums played in Roon wait here. Accept the ones that were you and they go into the diary; reject the rest and they're deleted.</p>
   <div class="bulk" id="bulk" hidden>
     <button class="btn" id="accept-all">Accept all</button>
     <button class="btn secondary" id="reject-all">Reject all</button>
@@ -20,14 +19,10 @@
   <section id="queue"><p class="muted">Loading…</p></section>
 </main>
 <script>
+document.addEventListener('DOMContentLoaded', () => {
 const fmtWhen = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 
-function el(tag, attrs = {}, ...kids) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) if (v != null) e.setAttribute(k, v);
-  for (const k of kids) if (k != null) e.append(k);
-  return e;
-}
+const { el } = LD;
 
 async function post(path, body) {
   const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
@@ -37,17 +32,18 @@ async function post(path, body) {
 
 function setCount(n) {
   const c = document.getElementById('nav-count');
-  c.textContent = n; c.hidden = n === 0;
+  if (c) { c.textContent = n; c.hidden = n === 0; }
   document.getElementById('bulk').hidden = n < 2;
 }
 
+let busy = 0; // own clicks in flight: don't redraw under the pointer
 async function load() {
   const items = await fetch('/api/review').then(r => r.json());
   const root = document.getElementById('queue');
   setCount(items.length);
   if (!items.length) { root.replaceChildren(el('p', { class: 'empty muted' }, 'Nothing to review. New albums played in Roon will show up here.')); return; }
   root.replaceChildren(el('ul', { class: 'listens' }, ...items.map(l => {
-    const art = l.artwork_url ? el('img', { src: l.artwork_url, alt: '', loading: 'lazy' }) : el('div', { class: 'noart' });
+    const art = LD.cover(l.artwork_url, 120);
     const meta = [
       fmtWhen.format(new Date(l.listened_at)),
       l.zone_name,
@@ -60,12 +56,14 @@ async function load() {
       el('div', { class: 'info' },
         el('div', { class: 'title' }, l.album_title),
         el('div', { class: 'artist' }, l.album_artist),
-        el('div', { class: 'meta muted' }, meta)),
+        el('div', { class: 'meta' }, meta)),
       el('div', { class: 'actions' }, accept, reject));
     const act = async (kind) => {
       accept.disabled = reject.disabled = true;
+      busy++;
       try { await post(`/api/review/${kind}`, { ids: [l.id] }); li.remove(); }
       catch (e) { accept.disabled = reject.disabled = false; alert(`Couldn't ${kind}: ${e.message}`); return; }
+      finally { setTimeout(() => busy--, 500); }
       const left = document.querySelectorAll('#queue li').length;
       setCount(left);
       if (!left) load();
@@ -81,8 +79,10 @@ document.getElementById('reject-all').onclick = async () => {
   if (confirm('Reject and delete every listen waiting for review?')) { await post('/api/review/reject', { all: true }); load(); }
 };
 
+// New listens arrive (or another window accepted some): refresh.
+LD.on('changed', () => { if (!busy) load(); });
 load();
-setInterval(load, 30000);
+});
 </script>
 </body>
 </html>

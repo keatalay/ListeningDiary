@@ -77,6 +77,21 @@ Colima on a Mac, containers can't discover the Core, so copy `.env.example` to `
 
 **Port 9330** is the Roon extension port in Roon 2.x. For an old Roon 1.x Core, use 9100.
 
+## Using the diary
+
+- **Diary**: every listen, newest first, grouped by month and day. Scroll to load older
+  listens; jump to any year or month from the timeline on the right (or "Jump to…" in a
+  narrow window); search by artist or album and filter by format. Pages update by
+  themselves when a listen is added, accepted or removed anywhere.
+- **Now Playing**: the card at the top of the diary opens a page with the album cover,
+  the current track and its position, and the album's release details, track list and
+  credits from MusicBrainz.
+- **Albums**: everything you've listened to, by most recent, most played, artist or title.
+  Click any album (here or in the diary) for its page: every listen of it with format,
+  time, Roon zone, tracks heard and notes, plus the MusicBrainz details.
+- **To review** and **Add a listen** as before. MusicBrainz lookups are cached in the
+  database, so each album is looked up once.
+
 ## What counts as an album listen
 
 Each Roon zone is followed separately and only time spent actually playing counts.
@@ -85,16 +100,23 @@ from another album starts or after 30 minutes with nothing playing. A session is
 as a listen if it played **3 or more tracks** (each for at least 30 seconds) **or 15+ minutes**
 in total. Shuffled libraries, playlists and radio therefore don't create listens.
 
+One play-through is one listen, even with long breaks: picking the album up again in the
+same zone within 6 hours (after dinner, after a restart) continues the same listen, and a
+couple of tracks played before a break are added to it. Playing the album again from its
+first track after a full listen is a new listen (shown as ×2 in the diary). Grouping or
+ungrouping zones in Roon mid-album doesn't split it.
+
 | Variable | Default | Meaning |
 |---|---|---|
 | `MIN_TRACKS` | 3 | Tracks from one album needed to count |
 | `MIN_TRACK_SECONDS` | 30 | A track counts after this much play |
 | `MIN_ALBUM_MINUTES` | 15 | Or this much total time on the album |
 | `SESSION_GAP_MINUTES` | 30 | Idle time that closes a session |
+| `CONTINUE_HOURS` | 6 | How long after a break the same album still continues the listen |
 
 Every track played is also logged in the `track_plays` table, so thresholds can be
-tuned later against real history. A wrongly counted listen can be removed from the
-diary page (hover, ×).
+tuned later against real history. A wrongly counted listen can be removed on its
+album's page.
 
 ## Other settings
 

@@ -124,6 +124,7 @@ function buildMenu() {
     ...statusLines().map(label => ({ label: label.length > 70 ? label.slice(0, 69) + '…' : label, enabled: false })),
     { type: 'separator' },
     ...(pending() > 0 ? [{ label: `Review ${pending()} Listen${pending() === 1 ? '' : 's'}…`, click: () => openWindow('/review') }] : []),
+    ...((status.in_progress || []).length ? [{ label: 'Now Playing…', enabled: !!url && reachable, click: () => openWindow('/now-playing') }] : []),
     { label: 'Open Diary', enabled: !!url && reachable, click: () => openWindow('/') },
     { label: 'Add a Listen…', enabled: !!url && reachable, click: () => openWindow('/add') },
     { type: 'separator' },
@@ -311,6 +312,8 @@ function buildAppMenu() {
       { label: 'Diary', accelerator: 'CmdOrCtrl+1', click: nav('/') },
       { label: 'To Review', accelerator: 'CmdOrCtrl+2', click: nav('/review') },
       { label: 'Add a Listen', accelerator: 'CmdOrCtrl+3', click: nav('/add') },
+      { label: 'Albums', accelerator: 'CmdOrCtrl+4', click: nav('/albums') },
+      { label: 'Now Playing', accelerator: 'CmdOrCtrl+5', click: nav('/now-playing') },
       { type: 'separator' },
       { role: 'reload' }, { type: 'separator' },
       { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' },
@@ -334,7 +337,6 @@ async function startServer(settings) {
     diary.tracker.onPending = ({ album, zone_name }) => {
       refreshMenu();
       notifyPending(`${album}${zone_name ? ` · ${zone_name}` : ''}`);
-      if (win && !win.isDestroyed() && win.webContents.getURL().endsWith('/review')) win.webContents.reload();
     };
   } catch (e) {
     log('[app] failed to start', e);

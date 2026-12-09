@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Albums · Listening Diary</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/common.js" defer></script>
+</head>
+<body>
+<header id="top"></header>
+<main class="wide">
+  <div class="toolbar" style="top:49px">
+    <input id="q" type="search" placeholder="Search artist or album" aria-label="Search albums" autocomplete="off">
+    <select id="sort" aria-label="Sort">
+      <option value="recent">Recently played</option>
+      <option value="plays">Most played</option>
+      <option value="artist">Artist</option>
+      <option value="title">Title</option>
+    </select>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div id="sentinel"></div>
+  <p class="muted empty" id="empty" hidden></p>
+</main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+const { el } = LD;
+const $ = id => document.getElementById(id);
+const PAGE = 120;
+const st = { items: [], more: true, loading: false };
+$('sort').value = localStorage.getItem('ld.albumSort') || 'recent';
+
+const url = (offset, limit = PAGE) => {
+  const p = new URLSearchParams({ sort: $('sort').value, limit, offset });
+  if ($('q').value.trim()) p.set('q', $('q').value.trim());
+  return '/api/albums?' + p;
+};
+async function reset(keep = false) {
+  const limit = keep ? Math.max(st.items.length, PAGE) : PAGE;
+  st.items = await LD.api(url(0, limit));
+  st.more = st.items.length === limit;
+  render();
+}
+async function more() {
+  if (st.loading || !st.more) return;
+  st.loading = true;
+  try { const rows = await LD.api(url(st.items.length)); st.items.push(...rows); st.more = rows.length === PAGE; render(); }
+  finally { st.loading = false; }
+}
+function render() {
+  $('empty').hidden = st.items.length > 0;
+  $('empty').textContent = $('q').value.trim() ? 'No albums match.' : 'No albums in the diary yet.';
+  $('grid').replaceChildren(...st.items.map(a => el('a', { href: '/album/' + a.id },
+    LD.cover(a.artwork_url, 300),
+    el('div', { class: 'title' }, a.title),
+    el('div', { class: 'artist muted' }, a.artist),
+    el('div', { class: 'meta' }, LD.plural(a.plays, 'listen') + ' · ' + LD.fmtDay(a.last_listened)))));
+}
+let t;
+$('q').addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => reset(), 250); });
+$('sort').onchange = () => { localStorage.setItem('ld.albumSort', $('sort').value); reset(); };
+new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) more(); }, { rootMargin: '800px' }).observe($('sentinel'));
+LD.on('changed', () => reset(true));
+reset();
+});
+</script>
+</body>
+</html>

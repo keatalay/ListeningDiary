@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Album · Listening Diary</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/common.js" defer></script>
+</head>
+<body>
+<header id="top"></header>
+<main class="wide">
+  <a class="back" href="/" id="back">← Diary</a>
+  <div id="head"><p class="muted">Loading…</p></div>
+  <h2>Your listens</h2>
+  <ul class="history" id="history"></ul>
+  <h2>About this album</h2>
+  <section id="mb"><p class="muted">Looking it up on MusicBrainz…</p></section>
+</main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+const { el } = LD;
+const $ = id => document.getElementById(id);
+const id = location.pathname.split('/').pop();
+let data = null, info = undefined, showAll = false;
+const SHOW = 10;
+if (document.referrer && new URL(document.referrer).pathname === '/albums') { $('back').href = '/albums'; $('back').textContent = '← Albums'; }
+
+async function load() {
+  try { data = await LD.api('/api/albums/' + id); }
+  catch (e) { $('head').replaceChildren(el('h1', {}, 'Album not found'), el('p', { class: 'muted' }, 'It may have been removed.')); $('history').replaceChildren(); $('mb').replaceChildren(); return; }
+  renderHead(); renderHistory();
+  if (info === undefined) loadInfo(); else renderInfo();
+}
+
+function renderHead() {
+  const { album: a, stats } = data;
+  document.title = `${a.title} · Listening Diary`;
+  const cover = a.artwork_url || (info && info.cover_url);
+  const stat = (big, small) => el('div', {}, el('b', {}, big), el('span', {}, small));
+  $('head').replaceChildren(el('div', { class: 'album-head' },
+    LD.cover(cover, 600, 'bigcover'),
+    el('div', {},
+      el('h1', {}, a.title),
+      el('p', { class: 'by', style: 'font-size:1.15rem;margin:0' }, a.artist, a.year ? el('span', { class: 'muted' }, ' · ' + a.year) : null),
+      el('div', { class: 'stats' },
+        stat(stats.plays, stats.plays === 1 ? 'listen' : 'listens'),
+        stats.first_listened ? stat(LD.fmtDay(stats.first_listened), 'first listen') : null,
+        stats.last_listened && stats.plays > 1 ? stat(LD.fmtDay(stats.last_listened), 'latest listen') : null,
+        stats.played_seconds ? stat(LD.fmtMinutes(stats.played_seconds), 'played in Roon') : null),
+      el('p', { style: 'margin-top:18px' }, el('a', { class: 'btn secondary small', href: '/add?album=' + a.id }, 'Add a listen of this album')))));
+}
+
+function renderHistory() {
+  if (!data.listens.length) { $('history').replaceChildren(el('li', { class: 'muted' }, 'No listens.')); return; }
+  const shown = showAll ? data.listens : data.listens.slice(0, SHOW);
+  const more = data.listens.length - shown.length;
+  $('history').replaceChildren(...shown.map(l => {
+    const facts = [
+      l.zone_name ? `${LD.formatLabel(l)} · ${l.zone_name} zone` : LD.formatLabel(l),
+      l.service,
+      l.tracks_played ? LD.plural(l.tracks_played, 'track') : null,
+      l.played_seconds ? LD.fmtMinutes(l.played_seconds) : null,
+      l.ended_at ? 'until ' + LD.fmtTime.format(new Date(l.ended_at)) : null,
+    ].filter(Boolean).join(' · ');
+    const remove = el('button', { class: 'linkbtn danger', title: 'Remove this listen from the diary' }, 'Remove');
+    remove.onclick = async () => {
+      if (remove.textContent !== 'Confirm remove') { remove.textContent = 'Confirm remove'; return; }
+      await LD.api('/api/listens/' + l.id, { method: 'DELETE' });
+      if (data.listens.length === 1) location.href = '/'; else load();
+    };
+    return el('li', {},
+      el('div', { class: 'head' },
+        el('div', {}, el('span', { class: 'when' }, LD.fmtWhen(l.listened_at)),
+          l.status === 'pending' ? el('a', { class: 'badge', href: '/review' }, 'waiting for review') : null),
+        remove),
+      el('div', { class: 'meta' }, facts),
+      l.notes ? el('div', { class: 'notes' }, l.notes) : null,
+      l.tracks && l.tracks.length ? el('details', {}, el('summary', {}, 'Tracks played'),
+        el('ol', {}, ...l.tracks.map(t => el('li', {}, el('span', {}, t.track),
+          el('span', { class: 'muted' }, LD.fmtClock(t.played_seconds) + (t.length_seconds ? ' / ' + LD.fmtClock(t.length_seconds) : '')))))) : null);
+  }), more > 0 ? el('li', { style: 'border:0' }, el('button', { class: 'btn secondary small', onclick: () => { showAll = true; renderHistory(); } }, `Show all ${data.listens.length} listens`)) : null);
+}
+
+async function loadInfo() {
+  try { info = (await LD.api(`/api/albums/${id}/info`)).info; }
+  catch { $('mb').replaceChildren(el('p', { class: 'muted' }, 'Couldn’t reach MusicBrainz right now.')); info = undefined; return; }
+  renderInfo();
+  if (!data.album.artwork_url && info) renderHead();
+}
+function renderInfo() {
+  const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const heard = new Set(data.listens.flatMap(l => (l.tracks || []).filter(t => t.played_seconds >= 30).map(t => norm(t.track))));
+  $('mb').replaceChildren(LD.renderMbInfo(info, { heard }));
+}
+
+LD.on('changed', load);
+load();
+});
+</script>
+</body>
+</html>

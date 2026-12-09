@@ -24,6 +24,8 @@ test('diary pages through listens with a cursor, including same-time ties', () =
   const p2 = await get(`/api/listens?limit=3&before=${encodeURIComponent(last.listened_at)}&before_id=${last.id}`);
   const all = [...p1, ...p2].map(l => l.id);
   assert.equal(new Set(all).size, 6);
+  const newer = await get(`/api/listens?limit=2&after=${encodeURIComponent(p2[0].listened_at)}&after_id=${p2[0].id}`);
+  assert.deepEqual(newer.map(l => l.id), p1.slice(-2).map(l => l.id), 'newer page, newest first');
 }));
 
 test('search, format filter and month counts', () => withServer(async ({ db, get }) => {

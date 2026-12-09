@@ -137,12 +137,18 @@ function insertListen(db, l) {
   return db.prepare(sql).run(row).lastInsertRowid;
 }
 
-// Diary listing, newest first. Page with the (before, beforeId) cursor taken
-// from the last row of the previous page. q matches artist/album words;
-// format is a listen format id ('roon', 'vinyl', ...).
-function listListens(db, { limit = 200, before = null, beforeId = null, status = 'accepted', q = null, format = null, albumId = null } = {}) {
+// Diary listing, newest first. Page back with the (before, beforeId) cursor
+// taken from the last row of the previous page, or forward (newer) with
+// (after, afterId) from the first row. q matches artist/album words; format
+// is a listen format id ('roon', 'vinyl', ...).
+function listListens(db, { limit = 200, before = null, beforeId = null, after = null, afterId = null, status = 'accepted', q = null, format = null, albumId = null } = {}) {
   const where = ['l.status = @status'];
   const p = { status, limit };
+  if (after) {
+    p.after = after;
+    if (afterId != null) { p.afterId = Number(afterId); where.push('(l.listened_at > @after OR (l.listened_at = @after AND l.id > @afterId))'); }
+    else where.push('l.listened_at > @after');
+  }
   if (before) {
     p.before = before;
     if (beforeId != null) { p.beforeId = Number(beforeId); where.push('(l.listened_at < @before OR (l.listened_at = @before AND l.id < @beforeId))'); }
@@ -151,10 +157,11 @@ function listListens(db, { limit = 200, before = null, beforeId = null, status =
   if (format) { p.format = format; where.push('l.format = @format'); }
   if (albumId != null) { p.albumId = Number(albumId); where.push('l.album_id = @albumId'); }
   where.push(...searchWhere(q, p));
-  return db.prepare(`SELECT l.*, a.title AS album_title, a.artist AS album_artist, a.year, a.artwork_url
+  const rows = db.prepare(`SELECT l.*, a.title AS album_title, a.artist AS album_artist, a.year, a.artwork_url
     FROM listens l JOIN albums a ON a.id = l.album_id
     WHERE ${where.join(' AND ')}
-    ORDER BY l.listened_at DESC, l.id DESC LIMIT @limit`).all(p);
+    ORDER BY l.listened_at ${after ? 'ASC' : 'DESC'}, l.id ${after ? 'ASC' : 'DESC'} LIMIT @limit`).all(p);
+  return after ? rows.reverse() : rows;
 }
 
 // Every word of q must appear in the album's normalized artist or title.

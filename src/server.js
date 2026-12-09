@@ -56,6 +56,7 @@ function createServer(ctx) {
 
   const listFilters = q => ({
     before: q.before || null, beforeId: q.before_id != null && q.before_id !== '' ? Number(q.before_id) : null,
+    after: q.after || null, afterId: q.after_id != null && q.after_id !== '' ? Number(q.after_id) : null,
     q: q.q || null, format: q.format || null,
   });
   app.get('/api/listens', (req, res) => {

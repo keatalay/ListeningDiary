@@ -1,6 +1,6 @@
 {
   "name": "listeningdiary",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "Self-hosted listening diary that records albums played in Roon, plus manual listens",
   "main": "electron/main.js",
