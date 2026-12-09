@@ -46,7 +46,12 @@ function createServer(ctx) {
   });
   // Any successful change made through the API is broadcast.
   app.use('/api', (req, res, next) => {
-    if (req.method !== 'GET') res.on('finish', () => { if (res.statusCode < 400) changed(); });
+    if (req.method !== 'GET') res.on('finish', () => {
+      if (res.statusCode >= 400) return;
+      changed();
+      // A listen added by hand: look its album up in the background soon.
+      if (ctx.prefetch) { const t = setTimeout(() => { try { ctx.prefetch.sweep(); } catch { /* shutting down */ } }, 2000); t.unref(); }
+    });
     next();
   });
 

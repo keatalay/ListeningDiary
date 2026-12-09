@@ -89,8 +89,12 @@ Colima on a Mac, containers can't discover the Core, so copy `.env.example` to `
 - **Albums**: everything you've listened to, by most recent, most played, artist or title.
   Click any album (here or in the diary) for its page: every listen of it with format,
   time, Roon zone, tracks heard and notes, plus the MusicBrainz details.
-- **To review** and **Add a listen** as before. MusicBrainz lookups are cached in the
-  database, so each album is looked up once.
+- **To Review** and **Add a Listen** as before. Each listen has its own page (click it on
+  the album page) where notes can be added, including to listens recorded from Roon.
+- MusicBrainz details are fetched in the background as soon as an album plays or a
+  listen is saved, plus a slow sweep through the library, and kept in the database. Busy
+  or failed lookups are retried later (1 min, 5 min, 30 min, 2 h, 6 h). `PREFETCH=0` turns
+  the background fetching off.
 
 ## What counts as an album listen
 

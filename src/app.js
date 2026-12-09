@@ -18,12 +18,16 @@ function startApp({ dataDir, port, roonCore, roonDisabled = false, advertise = p
   port = Number(port || process.env.PORT || 8080);
 
   return new Promise((resolve, reject) => {
-    const server = createServer({ db, tracker, roon }).listen(port);
+    const ctx = { db, tracker, roon };
+    const server = createServer(ctx).listen(port);
     server.once('error', reject);
     server.once('listening', () => {
       log(`[web] Listening Diary on http://localhost:${port}`);
       // Announce on the network so the app on other Macs can find this diary.
       let ad = null;
+      // Look albums up on MusicBrainz in the background (PREFETCH=0 turns it off).
+      const prefetch = process.env.PREFETCH === '0' ? null : require('./prefetch').startPrefetcher({ db, tracker, log });
+      ctx.prefetch = prefetch;
       if (advertise) {
         try { ad = require('./discovery').advertise({ port, version: require('../package.json').version, log }); }
         catch (e) { log('[discovery] could not announce', e.message); }
@@ -37,6 +41,7 @@ function startApp({ dataDir, port, roonCore, roonDisabled = false, advertise = p
           // Record any listen that's already long enough before exiting.
           try { tracker.flush(new Date()); } catch (e) { log('[app] flush failed', e); }
           if (ad) ad.stop().catch(() => {});
+          if (prefetch) prefetch.stop();
           server.close();
           db.close();
         },
