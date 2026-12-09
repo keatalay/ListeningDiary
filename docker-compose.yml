@@ -3,17 +3,20 @@ services:
     build: .
     container_name: listeningdiary
     restart: unless-stopped
-    # Host networking lets the app find your Roon Core by multicast discovery.
-    # If you can't use it (e.g. Docker Desktop on Mac/Windows), remove this line,
-    # add `ports: ["8080:8080"]`, and set ROON_CORE below.
-    network_mode: host
+    ports:
+      - "8080:8080"
     volumes:
       - ./data:/data
     environment:
+      # Address of the machine running Roon Server, set in .env (see .env.example).
+      # Leave empty only when using host networking below.
+      - ROON_CORE=${ROON_CORE:-}
       - PORT=8080
-      # - ROON_CORE=192.168.1.10:9330   # fixed Core address instead of discovery
       # What counts as an album listen (defaults shown):
       # - MIN_TRACKS=3
       # - MIN_TRACK_SECONDS=30
       # - MIN_ALBUM_MINUTES=15
       # - SESSION_GAP_MINUTES=30
+    # On a Linux host (NAS, Raspberry Pi, server) you can skip ROON_CORE and let
+    # the app discover the Core automatically: remove `ports:` above and uncomment:
+    # network_mode: host

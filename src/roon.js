@@ -59,10 +59,25 @@ function startRoon(tracker, { configDir, log = console.log } = {}) {
   // Optional: connect to a fixed core address when multicast discovery can't
   // reach it (e.g. Docker without host networking). ROON_CORE=192.168.1.10:9330
   if (process.env.ROON_CORE) {
-    const [host, port] = process.env.ROON_CORE.split(':');
-    const connect = () => roon.ws_connect({ host, port: Number(port || 9330), onclose: () => setTimeout(connect, 5000) });
+    const [host, port] = process.env.ROON_CORE.trim().split(':');
+    const target = `${host}:${Number(port || 9330)}`;
+    log(`[roon] connecting to Roon Core at ${target}`);
+    let warned = false;
+    // The library only calls onclose for connections that opened; a refused
+    // connection only reports onerror. Retry once per attempt either way.
+    const connect = () => {
+      let retried = false;
+      const retry = () => {
+        if (retried) return;
+        retried = true;
+        if (!state.paired && !warned) { log(`[roon] can't reach ${target} yet; retrying every 5s. Check ROON_CORE.`); warned = true; }
+        setTimeout(connect, 5000);
+      };
+      roon.ws_connect({ host, port: Number(port || 9330), onclose: retry, onerror: retry });
+    };
     connect();
   } else {
+    log('[roon] looking for a Roon Core on the local network (set ROON_CORE if it is never found)');
     roon.start_discovery();
   }
 

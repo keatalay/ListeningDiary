@@ -6,28 +6,44 @@ add listens by hand for vinyl, CDs, tapes and anything played outside Roon.
 
 ## Run it
 
-With Docker (recommended, on any always-on Linux box or NAS on the same network as your Roon Core):
+You need Docker (Docker Desktop, Colima, or Docker on a Linux box/NAS) on a machine
+on the same network as your Roon Core.
 
-```sh
-docker compose up -d --build
-```
+1. Find the IP address of the computer running Roon Server (your Core), for example
+   from your router's device list, or in System Settings > Network on that computer.
+2. Create your settings file and put that address in it:
 
-Without Docker (Node 20+ and git):
+   ```sh
+   cp .env.example .env
+   # edit .env:  ROON_CORE=192.168.1.50:9330
+   ```
 
-```sh
-npm ci
-npm start
-```
+3. Start it:
 
-Then:
+   ```sh
+   docker compose up -d --build
+   docker compose logs -f     # should say "paired with core ..." after step 4
+   ```
 
-1. In Roon, open **Settings > Extensions** and click **Enable** next to **Listening Diary**.
-2. Open `http://<host>:8080` for the diary, and `http://<host>:8080/add` to add a listen by hand.
+4. In Roon, open **Settings > Extensions** and click **Enable** next to **Listening Diary**.
+5. Open http://localhost:8080 (or `http://<host>:8080` from another device) for the diary,
+   and `/add` to add a listen by hand.
 
 Data (the SQLite database and the Roon pairing token) lives in `./data`. Back up that folder.
 
-If the app can't find your Core (common with Docker Desktop on Mac/Windows, where host
-networking doesn't reach the LAN), set `ROON_CORE=<core-ip>:9330`.
+**Linux host alternative:** on a Linux machine you can skip `ROON_CORE` and let the app
+discover the Core by itself: in `docker-compose.yml` remove `ports:` and uncomment
+`network_mode: host`. This doesn't work with Docker Desktop or Colima on a Mac, because
+containers there run inside a VM that can't see your network's multicast traffic.
+
+**Without Docker** (Node 20+, git, and on some platforms python3 + a C++ compiler):
+
+```sh
+npm ci
+ROON_CORE=192.168.1.50:9330 npm start
+```
+
+**Port 9330** is the Roon extension port in Roon 2.x. If you run an old Roon 1.x Core, use 9100.
 
 ## What counts as an album listen
 
@@ -50,7 +66,7 @@ diary page (hover, ×).
 
 ## Other settings
 
-`PORT` (8080), `DB_PATH`, `ROON_CONFIG_DIR`, `ROON_DISABLED=1` (web UI only).
+`ROON_CORE` (Core address; empty = auto-discovery), `PORT` (8080), `DB_PATH`, `ROON_CONFIG_DIR`, `ROON_DISABLED=1` (web UI only).
 
 ## Development
 
