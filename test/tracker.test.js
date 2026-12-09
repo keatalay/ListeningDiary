@@ -125,3 +125,17 @@ test('repeat listens of same album reuse the album row', () => {
   assert.equal(l.length, 2);
   assert.equal(l[0].album_id, l[1].album_id);
 });
+
+test('in-progress view reports playing time and whether it will count', () => {
+  const s = sim();
+  const tracks = album('Live', 'L', 5, 300);
+  s.play(tracks[0], 300);
+  s.play(tracks[1], 120);
+  let [cur] = s.tracker.current(new Date('2026-12-09T18:07:00Z'));
+  assert.equal(cur.played_seconds, 420);
+  assert.equal(cur.tracks, 2);
+  assert.equal(cur.will_count, false);
+  s.play(tracks[1], 180); s.play(tracks[2], 300); s.play(tracks[3], 60);
+  [cur] = s.tracker.current();
+  assert.equal(cur.will_count, true);
+});

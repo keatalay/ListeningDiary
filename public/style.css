@@ -29,3 +29,6 @@ nav .count { display: inline-block; min-width: 1.4em; padding: 0 6px; margin-lef
 .bulk { display: flex; gap: 10px; margin: 20px 0 4px; }
 .empty { margin-top: 28px; }
 #intro { font-size: 0.9rem; margin: 8px 0 0; }
+#now-list .timer { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--accent); display: inline-block; min-width: 3.2em; }
+#now-list .timer.paused { color: var(--muted); }
+nav .count[hidden] { display: none; }

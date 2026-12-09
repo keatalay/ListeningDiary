@@ -46,9 +46,32 @@ async function loadStatus() {
   const c = document.getElementById('nav-count');
   c.textContent = s.pending_review; c.hidden = !s.pending_review;
   const now = document.getElementById('now'), list = document.getElementById('now-list');
-  list.replaceChildren(...s.in_progress.map(p => el('li', {}, `${p.album} · ${p.zone_name} · ${p.tracks} track${p.tracks === 1 ? '' : 's'}${p.playing ? '' : ' (paused)'}`)));
+  // Each item gets a timer that ticks locally between status refreshes while playing.
+  const fetchedAt = Date.now();
+  list.replaceChildren(...s.in_progress.map(p => {
+    const timer = el('span', { class: 'timer' + (p.playing ? '' : ' paused') });
+    timer.dataset.base = p.played_seconds; timer.dataset.since = fetchedAt; timer.dataset.playing = p.playing ? '1' : '';
+    return el('li', {}, timer,
+      el('span', {}, ` ${p.album} · ${p.zone_name} · ${p.tracks} track${p.tracks === 1 ? '' : 's'}${p.playing ? '' : ' (paused)'}`),
+      p.will_count ? el('span', { class: 'muted', title: 'Long enough to go to the review queue when it ends' }, ' · ✓ counts') : null);
+  }));
+  tickTimers();
   now.hidden = s.in_progress.length === 0;
+  return s.in_progress.length;
 }
+
+function fmtDuration(sec) {
+  sec = Math.max(0, Math.floor(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, s2 = sec % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s2).padStart(2, '0');
+}
+function tickTimers() {
+  for (const t of document.querySelectorAll('#now-list .timer')) {
+    const extra = t.dataset.playing ? (Date.now() - Number(t.dataset.since)) / 1000 : 0;
+    t.textContent = fmtDuration(Number(t.dataset.base) + extra);
+  }
+}
+setInterval(tickTimers, 1000);
 
 async function loadDiary() {
   const listens = await fetch('/api/listens?limit=500').then(r => r.json());
@@ -85,8 +108,14 @@ async function loadDiary() {
     })))));
 }
 
-loadStatus(); loadDiary();
-setInterval(() => { loadStatus(); loadDiary(); }, 30000);
+// Refresh status every 5 s while something is playing (to catch track changes), else every 30 s.
+let lastStatus = 0;
+async function poll() {
+  const active = await loadStatus().catch(() => 0);
+  if (Date.now() - lastStatus > 30000) { lastStatus = Date.now(); loadDiary(); }
+  setTimeout(poll, active ? 5000 : 30000);
+}
+poll();
 </script>
 </body>
 </html>

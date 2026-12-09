@@ -179,13 +179,27 @@ class ListenTracker {
     return listenId;
   }
 
-  // For the status endpoint: what's in progress right now.
-  current() {
-    return [...this.zones.values()].filter(st => st.session).map(st => ({
-      zone_name: st.zone_name, album: st.session.album, playing: st.playing,
-      tracks: st.session.tracks.length + (st.track ? 1 : 0),
-      started_at: st.session.started_at.toISOString(),
-    }));
+  // For the status endpoint: what's in progress right now. played_seconds is
+  // actual playing time on the album so far (pauses excluded), as of `now`.
+  current(now = new Date()) {
+    return [...this.zones.values()].filter(st => st.session).map(st => {
+      let played = st.session.tracks.reduce((a, t) => a + t.played, 0);
+      if (st.track) {
+        let cur = st.track.played;
+        if (st.playing && st.lastAt) cur += Math.max(0, (now - st.lastAt) / 1000);
+        if (st.track.length) cur = Math.min(cur, st.track.length);
+        played += cur;
+      }
+      const counted = new Set(st.session.tracks.filter(t => t.played >= this.opts.minTrackSeconds).map(t => t.track)).size;
+      return {
+        zone_name: st.zone_name, album: st.session.album, playing: st.playing,
+        tracks: st.session.tracks.length + (st.track ? 1 : 0),
+        started_at: st.session.started_at.toISOString(),
+        played_seconds: Math.round(played),
+        // Whether it's already long enough to land in the review queue when it ends.
+        will_count: counted >= this.opts.minTracks || played >= this.opts.minAlbumMinutes * 60,
+      };
+    });
   }
 }
 
