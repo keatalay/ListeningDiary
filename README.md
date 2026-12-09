@@ -9,9 +9,9 @@ add listens by hand for vinyl, CDs, tapes and anything played outside Roon.
 1. Download `Listening-Diary-<version>-arm64.dmg` (Apple Silicon) or `Listening-Diary-<version>-x64.dmg` (Intel) from the
    [Releases page](../../releases), or from the latest run on the Actions tab (Artifacts).
 2. Open the .dmg and drag **Listening Diary** to Applications.
-3. Open it. The app isn't signed with an Apple Developer ID yet, so macOS blocks it the
-   first time: open **System Settings > Privacy & Security**, scroll down and click
-   **Open Anyway** next to Listening Diary. You only do this once.
+3. Open it. Releases built with Apple signing set up (see [docs/apple-signing.md](docs/apple-signing.md))
+   open normally and update themselves. Unsigned builds are blocked the first time: open
+   **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
 4. If macOS asks whether Listening Diary may find devices on your local network, click **Allow**
    (that's how it finds your Roon Core).
 5. In Roon, open **Settings > Extensions** and click **Enable** next to **Listening Diary**.
@@ -107,6 +107,8 @@ npm test          # tests
 npm run app       # run the menu bar app from source
 npm run dist:mac  # build the .dmg locally (on a Mac)
 ```
+
+Signing, notarization and auto-update: [docs/apple-signing.md](docs/apple-signing.md).
 
 Releases: the "Mac app" GitHub Actions workflow builds both .dmg files on every push to main.
 To publish a release, bump `version` in package.json and push to main; the workflow creates

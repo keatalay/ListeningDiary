@@ -155,7 +155,9 @@ function buildMenu() {
       { label: 'Edit Settings (restart to apply)', click: () => { if (!fs.existsSync(settingsFile)) writeSettings({ port: 8080, roonCore: '' }); shell.openPath(settingsFile); } },
     ] },
     { type: 'separator' },
+    ...(updateReady ? updateMenuItems() : []),
     { label: `Listening Diary ${app.getVersion()}`, enabled: false },
+    ...(updateReady ? [] : updateMenuItems()),
     { label: 'Quit Listening Diary', accelerator: 'Command+Q', click: () => app.quit() },
   ]);
   menu.on('menu-will-show', () => { menuOpen = true; });
@@ -164,6 +166,52 @@ function buildMenu() {
 }
 
 function discovery() { return require('../src/discovery'); }
+
+// ---- Auto-update ------------------------------------------------------------
+// Only for Developer ID signed builds (macOS refuses to swap in an update
+// otherwise). Checks GitHub Releases at launch and every 6 hours, downloads in
+// the background, and offers "Restart to Update" in the menu.
+
+let updateReady = null;   // version downloaded and ready to install
+let updateStatus = null;  // short text for the menu while checking/downloading
+let updater = null;
+
+function updatesSupported() {
+  return app.isPackaged && require('../package.json').ldSigned === true;
+}
+
+function setupUpdates() {
+  if (!updatesSupported()) return;
+  const { autoUpdater } = require('electron-updater');
+  updater = autoUpdater;
+  autoUpdater.logger = { info: m => log('[update]', m), warn: m => log('[update]', m), error: m => log('[update] error', m), debug: () => {} };
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on('checking-for-update', () => { updateStatus = 'Checking for updates…'; refreshMenu(); });
+  autoUpdater.on('update-not-available', () => { updateStatus = null; refreshMenu(); });
+  autoUpdater.on('download-progress', p => { updateStatus = `Downloading update… ${Math.round(p.percent)}%`; refreshMenu(); });
+  autoUpdater.on('error', e => { log('[update] failed', e); updateStatus = null; refreshMenu(); });
+  autoUpdater.on('update-downloaded', info => {
+    updateStatus = null;
+    updateReady = info.version;
+    refreshMenu();
+    if (Notification.isSupported()) {
+      const n = new Notification({ title: `Listening Diary ${info.version} is ready`, body: 'Restart to update. It also installs the next time the app quits.', silent: true });
+      n.on('click', () => autoUpdater.quitAndInstall());
+      n.show();
+    }
+  });
+  const check = () => autoUpdater.checkForUpdates().catch(e => log('[update] check failed', e));
+  setTimeout(check, 10000);
+  setInterval(check, 6 * 60 * 60 * 1000).unref();
+}
+
+function updateMenuItems() {
+  if (!updatesSupported()) return [];
+  if (updateReady) return [{ label: `Restart to Update to ${updateReady}`, click: () => updater.quitAndInstall() }, { type: 'separator' }];
+  if (updateStatus) return [{ label: updateStatus, enabled: false }];
+  return [{ label: 'Check for Updates', click: () => updater.checkForUpdates().catch(e => log('[update] check failed', e)) }];
+}
 
 // Don't swap the menu out while it's open. The number next to the icon is the review queue.
 function refreshMenu() {
@@ -338,6 +386,7 @@ async function start() {
   // and the window frame and menus follow too.
   nativeTheme.themeSource = 'dark';
   buildAppMenu();
+  setupUpdates();
 
   const icon = nativeImage.createFromPath(path.join(__dirname, 'assets', 'trayTemplate.png'));
   icon.setTemplateImage(true);

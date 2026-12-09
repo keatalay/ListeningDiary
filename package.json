@@ -1,6 +1,6 @@
 {
   "name": "listeningdiary",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "private": true,
   "description": "Self-hosted listening diary that records albums played in Roon, plus manual listens",
   "main": "electron/main.js",
@@ -17,6 +17,7 @@
   "dependencies": {
     "better-sqlite3": "^13.2.0",
     "bonjour-service": "^1.4.4",
+    "electron-updater": "^6.8.11",
     "express": "^5.3.0",
     "node-roon-api": "github:RoonLabs/node-roon-api",
     "node-roon-api-image": "github:RoonLabs/node-roon-api-image",
@@ -42,7 +43,8 @@
       "package.json",
       "!node_modules/better-sqlite3/build/**",
       "!node_modules/better-sqlite3/deps/**",
-      "!node_modules/better-sqlite3/src/**"
+      "!node_modules/better-sqlite3/src/**",
+      "!node_modules/better-sqlite3/prebuilds/{linux,linuxmusl,win32}-*"
     ],
     "asarUnpack": [
       "node_modules/better-sqlite3/prebuilds/**"
@@ -55,25 +57,38 @@
             "arm64",
             "x64"
           ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
         }
       ],
       "category": "public.app-category.music",
       "icon": "build/icon.png",
-      "identity": "-",
-      "hardenedRuntime": false,
       "extendInfo": {
         "LSUIElement": true,
         "NSLocalNetworkUsageDescription": "Listening Diary connects to your Roon Core on the local network to see what you're playing.",
         "NSBonjourServices": [
           "_listeningdiary._tcp"
         ]
-      }
+      },
+      "notarize": true,
+      "artifactName": "Listening-Diary-${version}-${arch}-mac.${ext}"
     },
     "dmg": {
       "title": "Listening Diary ${version}",
       "artifactName": "Listening-Diary-${version}-${arch}.${ext}"
     },
-    "publish": null,
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "keatalay",
+        "repo": "ListeningDiary"
+      }
+    ],
     "npmRebuild": false
   }
 }

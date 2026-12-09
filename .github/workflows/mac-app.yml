@@ -27,12 +27,31 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-      - name: Build .dmg
-        run: npx electron-builder --mac --publish never
+      - name: Build, sign and notarize
+        env:
+          # Developer ID certificate (.p12, base64) and its password, plus Apple ID
+          # credentials for notarization. See docs/apple-signing.md.
+          CSC_LINK: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -n "$CSC_LINK" ]; then
+            echo "Signing with Developer ID and notarizing"
+            npx electron-builder --mac --publish never --config build/signed.config.js
+          else
+            echo "::warning::No signing secrets configured; building an unsigned (ad-hoc) app without auto-update"
+            unset CSC_LINK CSC_KEY_PASSWORD APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
+            CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac --publish never --config build/unsigned.config.js
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: Listening-Diary-mac
-          path: dist/*.dmg
+          path: |
+            dist/*.dmg
+            dist/*.zip
+            dist/latest-mac.yml
           if-no-files-found: error
       - name: Publish release for a new version
         env:
@@ -42,5 +61,7 @@ jobs:
           if gh release view "$VERSION" >/dev/null 2>&1; then
             echo "Release $VERSION already exists; nothing to publish."
           else
-            gh release create "$VERSION" dist/*.dmg --target "$GITHUB_SHA" --title "Listening Diary $VERSION" --generate-notes
+            # .dmg for people installing; .zip, .blockmap and latest-mac.yml for auto-update.
+            gh release create "$VERSION" dist/*.dmg dist/*.zip dist/*.blockmap dist/latest-mac.yml \
+              --target "$GITHUB_SHA" --title "Listening Diary $VERSION" --generate-notes
           fi
