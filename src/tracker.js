@@ -20,6 +20,7 @@
 //   of tracks (MIN_TRACKS) is a new listen.
 // - Grouping or ungrouping zones in Roon replaces the zone; a session moves to
 //   the new zone when the same album carries on there.
+const { EventEmitter } = require('events');
 const { upsertAlbum, insertListen, normalize, matchKey } = require('./db');
 
 const DEFAULTS = {
@@ -41,6 +42,7 @@ function nowPlayingInfo(zone) {
     track, artist: artist || '', album,
     image_key: np.image_key || null,
     length: np.length || null,
+    seek: typeof np.seek_position === 'number' ? np.seek_position : null,
   };
 }
 
@@ -64,8 +66,12 @@ function pickAlbumArtist(tracks) {
   return sorted[0][0];
 }
 
-class ListenTracker {
+// Events: 'change' (what's playing changed: track, play/pause, a session
+// started or ended), 'listen' (a listen was added or extended) and
+// 'pending' ({id, album, zone_name}: a new listen waits for review).
+class ListenTracker extends EventEmitter {
   constructor(db, opts = {}) {
+    super();
     this.db = db;
     this.opts = { ...DEFAULTS, ...opts };
     this.zones = new Map(); // zone_id -> state
@@ -80,8 +86,14 @@ class ListenTracker {
     for (const [id, st] of this.zones) {
       if (!seen.has(id)) { this._accrue(st, now); st.playing = false; st.gone = true; }
     }
+    const before = this._fingerprint();
     for (const z of zones) this._updateZone(z, now);
     this.tick(now);
+    if (this._fingerprint() !== before) this.emit('change');
+  }
+
+  _fingerprint() {
+    return [...this.zones.values()].map(st => [st.zone_id, st.zone_name, st.playing, st.session && st.session.album, st.track && st.track.track].join('\u0001')).join('\u0002');
   }
 
   // Close sessions whose zone has been idle longer than the gap.
@@ -91,6 +103,7 @@ class ListenTracker {
       this._accrue(st, now);
       if (st.session && !st.playing && now - st.lastPlayedAt >= gapMs) {
         this._endSession(st);
+        this.emit('change');
       }
       if (!st.session && !st.playing) this.zones.delete(id);
     }
@@ -143,6 +156,7 @@ class ListenTracker {
     }
     st.playing = playing;
     if (playing) st.lastPlayedAt = now;
+    if (st.track && info && info.seek != null) { st.seek = info.seek; st.seekAt = now; }
   }
 
   // The album is starting over: its first track comes round again after a
@@ -243,6 +257,7 @@ class ListenTracker {
         .run(endedAt, Math.max(names.size, prev.tracks_played || 0), Math.round((prev.played_seconds || 0) + played), prev.id);
       for (const t of s.tracks) if (t.row_id) link.run(prev.id, t.row_id);
       this.log(`[tracker] ${st.zone_name}: "${s.album}" continued the listen from ${prev.listened_at}`);
+      this.emit('listen', { id: prev.id });
       return prev.id;
     }
     if (!qualifies) {
@@ -263,7 +278,10 @@ class ListenTracker {
     });
     for (const t of s.tracks) if (t.row_id) link.run(listenId, t.row_id);
     this.log(`[tracker] ${st.zone_name}: "${s.album}" added to the review queue (${counted} tracks, ${Math.round(played / 60)} min)`);
-    if (this.onPending) try { this.onPending({ id: listenId, album: s.album, zone_name: st.zone_name }); } catch { /* ignore */ }
+    const ev = { id: listenId, album: s.album, zone_name: st.zone_name };
+    if (this.onPending) try { this.onPending(ev); } catch { /* ignore */ }
+    this.emit('listen', ev);
+    this.emit('pending', ev);
     return listenId;
   }
 
@@ -279,8 +297,24 @@ class ListenTracker {
         played += cur;
       }
       const counted = new Set(st.session.tracks.filter(t => t.played >= this.opts.minTrackSeconds).map(t => t.track)).size;
+      const all = st.track ? [...st.session.tracks, st.track] : st.session.tracks;
+      const albumArtist = pickAlbumArtist(all);
+      const t = st.track || st.session.tracks[st.session.tracks.length - 1];
+      let seek = null;
+      if (st.track && st.seek != null) {
+        seek = st.seek + (st.playing && st.seekAt ? Math.max(0, (now - st.seekAt) / 1000) : 0);
+        if (st.track.length) seek = Math.min(seek, st.track.length);
+      }
+      const known = this.db.prepare('SELECT id FROM albums WHERE match_key = ? OR (roon_key IS NOT NULL AND roon_key = ?)')
+        .get(matchKey(albumArtist, st.session.album), st.session.image_key || '');
       return {
-        zone_name: st.zone_name, album: st.session.album, playing: st.playing,
+        zone_id: st.zone_id, zone_name: st.zone_name, album: st.session.album, playing: st.playing,
+        album_artist: albumArtist,
+        album_id: known ? known.id : null,
+        track: t ? t.track : null, artist: t ? t.artist : null,
+        image_key: (t && t.image_key) || st.session.image_key || null,
+        track_length: t && t.length ? Math.round(t.length) : null,
+        track_seek: seek == null ? null : Math.round(seek),
         tracks: st.session.tracks.length + (st.track ? 1 : 0),
         started_at: st.session.started_at.toISOString(),
         played_seconds: Math.round(played),

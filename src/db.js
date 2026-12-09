@@ -137,11 +137,73 @@ function insertListen(db, l) {
   return db.prepare(sql).run(row).lastInsertRowid;
 }
 
-function listListens(db, { limit = 200, before = null, status = 'accepted' } = {}) {
+// Diary listing, newest first. Page with the (before, beforeId) cursor taken
+// from the last row of the previous page. q matches artist/album words;
+// format is a listen format id ('roon', 'vinyl', ...).
+function listListens(db, { limit = 200, before = null, beforeId = null, status = 'accepted', q = null, format = null, albumId = null } = {}) {
+  const where = ['l.status = @status'];
+  const p = { status, limit };
+  if (before) {
+    p.before = before;
+    if (beforeId != null) { p.beforeId = Number(beforeId); where.push('(l.listened_at < @before OR (l.listened_at = @before AND l.id < @beforeId))'); }
+    else where.push('l.listened_at < @before');
+  }
+  if (format) { p.format = format; where.push('l.format = @format'); }
+  if (albumId != null) { p.albumId = Number(albumId); where.push('l.album_id = @albumId'); }
+  where.push(...searchWhere(q, p));
   return db.prepare(`SELECT l.*, a.title AS album_title, a.artist AS album_artist, a.year, a.artwork_url
     FROM listens l JOIN albums a ON a.id = l.album_id
-    WHERE l.status = ? AND (? IS NULL OR l.listened_at < ?)
-    ORDER BY l.listened_at DESC LIMIT ?`).all(status, before, before, limit);
+    WHERE ${where.join(' AND ')}
+    ORDER BY l.listened_at DESC, l.id DESC LIMIT @limit`).all(p);
+}
+
+// Every word of q must appear in the album's normalized artist or title.
+function searchWhere(q, p) {
+  const words = normalize(q || '').split(' ').filter(Boolean).slice(0, 8);
+  return words.map((w, i) => { p['w' + i] = '%' + w + '%'; return `a.match_key LIKE @w${i}`; });
+}
+
+// Month by month listen counts ('YYYY-MM', local time of this machine), for
+// jumping around years of history. Same filters as listListens.
+function listenMonths(db, { status = 'accepted', q = null, format = null } = {}) {
+  const p = { status };
+  const where = ['l.status = @status'];
+  if (format) { p.format = format; where.push('l.format = @format'); }
+  where.push(...searchWhere(q, p));
+  return db.prepare(`SELECT CASE WHEN length(l.listened_at) = 10 THEN substr(l.listened_at, 1, 7)
+        ELSE strftime('%Y-%m', l.listened_at, 'localtime') END AS month, COUNT(*) AS count
+    FROM listens l JOIN albums a ON a.id = l.album_id
+    WHERE ${where.join(' AND ')} GROUP BY month ORDER BY month DESC`).all(p);
+}
+
+// Albums with how often and when they were listened to.
+function listAlbums(db, { q = null, sort = 'recent', limit = 100, offset = 0 } = {}) {
+  const p = { limit, offset };
+  const where = ["l.status = 'accepted'", ...searchWhere(q, p)];
+  const order = { plays: 'plays DESC, last_listened DESC', artist: 'a.artist COLLATE NOCASE, a.year, a.title COLLATE NOCASE', title: 'a.title COLLATE NOCASE', recent: 'last_listened DESC' }[sort] || 'last_listened DESC';
+  return db.prepare(`SELECT a.id, a.title, a.artist, a.year, a.artwork_url, COUNT(*) AS plays,
+      MIN(l.listened_at) AS first_listened, MAX(l.listened_at) AS last_listened
+    FROM albums a JOIN listens l ON l.album_id = a.id
+    WHERE ${where.join(' AND ')} GROUP BY a.id ORDER BY ${order} LIMIT @limit OFFSET @offset`).all(p);
+}
+
+// One album with every listen of it (pending ones included, flagged by
+// status) and, for Roon listens, the tracks that were heard.
+function albumDetail(db, id) {
+  const album = db.prepare('SELECT * FROM albums WHERE id = ?').get(Number(id));
+  if (!album) return null;
+  const listens = db.prepare('SELECT * FROM listens WHERE album_id = ? ORDER BY listened_at DESC, id DESC').all(album.id);
+  const tracks = db.prepare(`SELECT listen_id, track, artist, played_seconds, length_seconds, started_at FROM track_plays
+    WHERE listen_id IN (SELECT id FROM listens WHERE album_id = ?) ORDER BY started_at, id`).all(album.id);
+  for (const l of listens) l.tracks = tracks.filter(t => t.listen_id === l.id).map(({ listen_id, ...t }) => t);
+  const accepted = listens.filter(l => l.status === 'accepted');
+  const stats = {
+    plays: accepted.length,
+    first_listened: accepted.length ? accepted[accepted.length - 1].listened_at : null,
+    last_listened: accepted.length ? accepted[0].listened_at : null,
+    played_seconds: accepted.reduce((a, l) => a + (l.played_seconds || 0), 0),
+  };
+  return { album, listens, stats };
 }
 
 // ---- Review queue: Roon listens are 'pending' until accepted ----------------
@@ -171,4 +233,4 @@ function rejectListens(db, ids = null) {
   })();
 }
 
-module.exports = { openDb, upsertAlbum, insertListen, listListens, countPending, acceptListens, rejectListens, normalize, matchKey };
+module.exports = { openDb, upsertAlbum, insertListen, listListens, listenMonths, listAlbums, albumDetail, countPending, acceptListens, rejectListens, normalize, matchKey };
