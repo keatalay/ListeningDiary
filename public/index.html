@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Listening Diary</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>Listening Diary</h1>
+  <nav><a href="/" aria-current="page">Diary</a> <a href="/add">Add a listen</a></nav>
+  <p id="status" class="muted">Checking Roon connection…</p>
+</header>
+<main>
+  <section id="now" hidden>
+    <h2>In progress</h2>
+    <ul id="now-list"></ul>
+  </section>
+  <section id="diary"><p class="muted">Loading…</p></section>
+</main>
+<script>
+const fmtDay = new Intl.DateTimeFormat(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+const fmtTime = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
+const FORMAT_LABEL = { roon: 'Roon', vinyl: 'Vinyl', cd: 'CD', cassette: 'Cassette', streaming: 'Streaming', digital_file: 'Digital file', radio: 'Radio', live: 'Live', other: 'Other' };
+
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) if (v != null) e.setAttribute(k, v);
+  for (const k of kids) if (k != null) e.append(k);
+  return e;
+}
+
+// Date-only manual entries ('YYYY-MM-DD') have no time; keep them on their own calendar day.
+function parseWhen(s) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) { const [y, m, d] = s.split('-').map(Number); return { date: new Date(y, m - 1, d), hasTime: false }; }
+  return { date: new Date(s), hasTime: true };
+}
+
+async function loadStatus() {
+  const s = await fetch('/api/status').then(r => r.json());
+  const st = document.getElementById('status');
+  if (!s.roon) st.textContent = 'Roon tracking is turned off.';
+  else if (s.roon.paired) st.textContent = `Connected to Roon Core "${s.roon.core_name}".`;
+  else st.textContent = 'Not connected to Roon yet. Enable "Listening Diary" in Roon > Settings > Extensions.';
+  const now = document.getElementById('now'), list = document.getElementById('now-list');
+  list.replaceChildren(...s.in_progress.map(p => el('li', {}, `${p.album} · ${p.zone_name} · ${p.tracks} track${p.tracks === 1 ? '' : 's'}${p.playing ? '' : ' (paused)'}`)));
+  now.hidden = s.in_progress.length === 0;
+}
+
+async function loadDiary() {
+  const listens = await fetch('/api/listens?limit=500').then(r => r.json());
+  const root = document.getElementById('diary');
+  if (!listens.length) { root.replaceChildren(el('p', { class: 'muted' }, 'No listens yet. Play an album in Roon, or add one by hand.')); return; }
+  const days = new Map();
+  for (const l of listens) {
+    const w = parseWhen(l.listened_at);
+    const key = fmtDay.format(w.date);
+    if (!days.has(key)) days.set(key, []);
+    days.get(key).push({ ...l, w });
+  }
+  root.replaceChildren(...[...days].map(([day, items]) => el('section', { class: 'day' },
+    el('h2', {}, day),
+    el('ul', { class: 'listens' }, ...items.map(l => {
+      const art = l.artwork_url ? el('img', { src: l.artwork_url, alt: '', loading: 'lazy' }) : el('div', { class: 'noart' });
+      const meta = [
+        l.w.hasTime ? fmtTime.format(l.w.date) : null,
+        FORMAT_LABEL[l.format] || l.format || (l.source === 'roon' ? 'Roon' : 'Manual'),
+        l.service || null,
+        l.zone_name || null,
+        l.tracks_played ? `${l.tracks_played} tracks` : null,
+        l.played_seconds ? `${Math.round(l.played_seconds / 60)} min` : null,
+      ].filter(Boolean).join(' · ');
+      const del = el('button', { class: 'del', title: 'Remove this listen', 'aria-label': 'Remove this listen' }, '×');
+      del.onclick = async () => { if (confirm(`Remove this listen of ${l.album_title}?`)) { await fetch(`/api/listens/${l.id}`, { method: 'DELETE' }); loadDiary(); } };
+      return el('li', {}, art,
+        el('div', { class: 'info' },
+          el('div', { class: 'title' }, l.album_title, l.year ? el('span', { class: 'muted' }, ` (${l.year})`) : null),
+          el('div', { class: 'artist' }, l.album_artist),
+          el('div', { class: 'meta muted' }, meta),
+          l.notes ? el('div', { class: 'notes' }, l.notes) : null),
+        del);
+    })))));
+}
+
+loadStatus(); loadDiary();
+setInterval(() => { loadStatus(); loadDiary(); }, 30000);
+</script>
+</body>
+</html>

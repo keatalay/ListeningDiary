@@ -1,0 +1,191 @@
+'use strict';
+// Turns a stream of Roon zone snapshots into album listens.
+//
+// How a listen is decided (all thresholds configurable via env):
+// - Each zone is followed separately. Time is counted only while the zone is
+//   in the "playing" state, so pauses don't inflate it.
+// - Consecutive tracks from the same album in the same zone form a session.
+//   A session ends when a track from a different album starts, or when the
+//   zone has not played anything for SESSION_GAP_MINUTES.
+// - A finished session becomes a listen if it played at least MIN_TRACKS
+//   tracks (each counted only after MIN_TRACK_SECONDS) or MIN_ALBUM_MINUTES
+//   of total playing time. So shuffled libraries and playlists, which rarely
+//   play several tracks from one album in a row, don't produce listens, while
+//   a long single-track classical work still does.
+const { upsertAlbum, insertListen } = require('./db');
+
+const DEFAULTS = {
+  minTracks: num(process.env.MIN_TRACKS, 3),
+  minTrackSeconds: num(process.env.MIN_TRACK_SECONDS, 30),
+  minAlbumMinutes: num(process.env.MIN_ALBUM_MINUTES, 15),
+  sessionGapMinutes: num(process.env.SESSION_GAP_MINUTES, 30),
+};
+
+function num(v, d) { const n = Number(v); return v === undefined || v === '' || Number.isNaN(n) ? d : n; }
+
+function nowPlayingInfo(zone) {
+  const np = zone && zone.now_playing;
+  if (!np || !np.three_line) return null;
+  const { line1: track, line2: artist, line3: album } = np.three_line;
+  if (!album || !track) return null; // radio streams etc. have no album
+  return {
+    track, artist: artist || '', album,
+    image_key: np.image_key || null,
+    length: np.length || null,
+  };
+}
+
+function albumIdentity(info) {
+  return info.album.trim().toLowerCase() + '\u0001' + (info.image_key || '');
+}
+
+// Most common first-listed artist across the session's tracks; Roon's line2 is
+// the track artist(s), joined by " / ".
+function pickAlbumArtist(tracks) {
+  const counts = new Map();
+  for (const t of tracks) {
+    const a = (t.artist || '').split(' / ')[0].trim();
+    if (a) counts.set(a, (counts.get(a) || 0) + 1);
+  }
+  if (counts.size === 0) return 'Unknown Artist';
+  const sorted = [...counts.entries()].sort((x, y) => y[1] - x[1]);
+  // Many different artists with no clear majority -> compilation
+  if (counts.size >= 3 && sorted[0][1] / tracks.length < 0.5) return 'Various Artists';
+  return sorted[0][0];
+}
+
+class ListenTracker {
+  constructor(db, opts = {}) {
+    this.db = db;
+    this.opts = { ...DEFAULTS, ...opts };
+    this.zones = new Map(); // zone_id -> state
+    this.log = opts.log || (() => {});
+  }
+
+  // zones: array of Roon zone objects (full current list). now: Date.
+  update(zones, now = new Date()) {
+    const seen = new Set();
+    for (const z of zones) {
+      seen.add(z.zone_id);
+      this._updateZone(z, now);
+    }
+    // Zones that disappeared are treated as stopped.
+    for (const [id, st] of this.zones) {
+      if (!seen.has(id)) { this._accrue(st, now); st.playing = false; }
+    }
+    this.tick(now);
+  }
+
+  // Close sessions whose zone has been idle longer than the gap.
+  tick(now = new Date()) {
+    const gapMs = this.opts.sessionGapMinutes * 60000;
+    for (const [id, st] of this.zones) {
+      this._accrue(st, now);
+      if (st.session && !st.playing && now - st.lastPlayedAt >= gapMs) {
+        this._endSession(st);
+      }
+      if (!st.session && !st.playing) this.zones.delete(id);
+    }
+  }
+
+  // Finish everything (on shutdown).
+  flush(now = new Date()) {
+    for (const st of this.zones.values()) { this._accrue(st, now); this._endSession(st); }
+    this.zones.clear();
+  }
+
+  _state(zone) {
+    let st = this.zones.get(zone.zone_id);
+    if (!st) {
+      st = { zone_id: zone.zone_id, zone_name: zone.display_name, playing: false, lastAt: null, lastPlayedAt: null, track: null, session: null };
+      this.zones.set(zone.zone_id, st);
+    }
+    st.zone_name = zone.display_name || st.zone_name;
+    return st;
+  }
+
+  _accrue(st, now) {
+    if (st.playing && st.track && st.lastAt) {
+      st.track.played += Math.max(0, (now - st.lastAt) / 1000);
+      if (st.track.length) st.track.played = Math.min(st.track.played, st.track.length);
+      st.lastPlayedAt = now;
+    }
+    st.lastAt = now;
+  }
+
+  _updateZone(zone, now) {
+    const st = this._state(zone);
+    this._accrue(st, now);
+    const info = nowPlayingInfo(zone);
+    const playing = zone.state === 'playing' && !!info;
+
+    const sameTrack = st.track && info && st.track.track === info.track && st.track.album === info.album && st.track.artist === info.artist;
+    if (info && !sameTrack && (playing || st.track)) {
+      // A different track is loaded: close the old one, then maybe the session.
+      if (st.track) this._endTrack(st, now);
+      if (st.session && st.session.identity !== albumIdentity(info)) this._endSession(st);
+      if (!st.session) st.session = { identity: albumIdentity(info), album: info.album, image_key: info.image_key, started_at: now, tracks: [] };
+      st.track = { ...info, played: 0, started_at: now };
+    } else if (!info && st.track) {
+      this._endTrack(st, now);
+    }
+    st.playing = playing;
+    if (playing) st.lastPlayedAt = now;
+  }
+
+  _endTrack(st, now) {
+    const t = st.track;
+    st.track = null;
+    if (!t || !st.session) return;
+    t.ended_at = now;
+    if (t.played < 1) return; // loaded but never played
+    const r = this.db.prepare(`INSERT INTO track_plays (zone_id, zone_name, track, artist, album, image_key, length_seconds, played_seconds, started_at, ended_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(st.zone_id, st.zone_name, t.track, t.artist, t.album, t.image_key,
+      t.length ? Math.round(t.length) : null, Math.round(t.played), t.started_at.toISOString(), now.toISOString());
+    t.row_id = r.lastInsertRowid;
+    st.session.tracks.push(t);
+  }
+
+  _endSession(st) {
+    if (st.track) this._endTrack(st, st.lastAt || new Date());
+    const s = st.session;
+    st.session = null;
+    if (!s || s.tracks.length === 0) return null;
+    const played = s.tracks.reduce((a, t) => a + t.played, 0);
+    const counted = new Set(s.tracks.filter(t => t.played >= this.opts.minTrackSeconds).map(t => t.track)).size;
+    const qualifies = counted >= this.opts.minTracks || played >= this.opts.minAlbumMinutes * 60;
+    if (!qualifies) {
+      this.log(`[tracker] ${st.zone_name}: "${s.album}" not counted (${counted} tracks, ${Math.round(played / 60)} min)`);
+      return null;
+    }
+    const first = s.tracks[0];
+    const last = s.tracks[s.tracks.length - 1];
+    const albumId = upsertAlbum(this.db, {
+      title: s.album,
+      artist: pickAlbumArtist(s.tracks),
+      roon_key: s.image_key,
+      artwork_url: s.image_key ? `/art/${encodeURIComponent(s.image_key)}` : null,
+    });
+    const listenId = insertListen(this.db, {
+      album_id: albumId, source: 'roon', format: 'roon',
+      listened_at: first.started_at.toISOString(),
+      ended_at: (last.ended_at || st.lastPlayedAt || new Date()).toISOString(),
+      zone_name: st.zone_name, tracks_played: counted, played_seconds: Math.round(played),
+    });
+    const link = this.db.prepare('UPDATE track_plays SET listen_id = ? WHERE id = ?');
+    for (const t of s.tracks) if (t.row_id) link.run(listenId, t.row_id);
+    this.log(`[tracker] ${st.zone_name}: recorded listen of "${s.album}" (${counted} tracks, ${Math.round(played / 60)} min)`);
+    return listenId;
+  }
+
+  // For the status endpoint: what's in progress right now.
+  current() {
+    return [...this.zones.values()].filter(st => st.session).map(st => ({
+      zone_name: st.zone_name, album: st.session.album, playing: st.playing,
+      tracks: st.session.tracks.length + (st.track ? 1 : 0),
+      started_at: st.session.started_at.toISOString(),
+    }));
+  }
+}
+
+module.exports = { ListenTracker, pickAlbumArtist, nowPlayingInfo, DEFAULTS };

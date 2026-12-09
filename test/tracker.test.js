@@ -1,0 +1,127 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const { openDb, listListens } = require('../src/db');
+const { ListenTracker, pickAlbumArtist } = require('../src/tracker');
+
+// Simulates a Roon zone feed: play(tracks) advances a fake clock.
+function sim(opts = {}) {
+  const db = openDb(':memory:');
+  const tracker = new ListenTracker(db, { minTracks: 3, minTrackSeconds: 30, minAlbumMinutes: 15, sessionGapMinutes: 30, ...opts });
+  let t = new Date('2026-12-09T18:00:00Z');
+  const zone = (state, track) => ({
+    zone_id: 'z1', display_name: 'Living Room', state,
+    now_playing: track && { length: track.length, image_key: track.img || 'img-' + track.album,
+      three_line: { line1: track.title, line2: track.artist, line3: track.album } },
+  });
+  const advance = s => { t = new Date(t.getTime() + s * 1000); };
+  return {
+    db, tracker,
+    play(track, seconds) {
+      tracker.update([zone('playing', track)], t);
+      // Roon sends seek updates every second; sample every 10s.
+      for (let s = 10; s <= seconds; s += 10) { advance(10); tracker.update([zone('playing', track)], t); }
+    },
+    pause(track, seconds) { tracker.update([zone('paused', track)], t); advance(seconds); tracker.tick(t); },
+    stop(seconds) { tracker.update([zone('stopped', null)], t); advance(seconds); tracker.tick(t); },
+    listens: () => listListens(db),
+    trackPlays: () => db.prepare('SELECT * FROM track_plays ORDER BY id').all(),
+  };
+}
+
+const album = (name, artist, n, len = 240) =>
+  Array.from({ length: n }, (_, i) => ({ title: `${name} ${i + 1}`, artist, album: name, length: len }));
+
+test('full album played through counts as one listen', () => {
+  const s = sim();
+  for (const tr of album('Kind of Blue', 'Miles Davis', 5)) s.play(tr, 240);
+  s.stop(31 * 60);
+  const l = s.listens();
+  assert.equal(l.length, 1);
+  assert.equal(l[0].album_title, 'Kind of Blue');
+  assert.equal(l[0].album_artist, 'Miles Davis');
+  assert.equal(l[0].tracks_played, 5);
+  assert.equal(l[0].zone_name, 'Living Room');
+  assert.equal(l[0].listened_at, '2026-12-09T18:00:00.000Z');
+  assert.equal(l[0].source, 'roon');
+  assert.equal(s.trackPlays().length, 5);
+  assert.ok(s.trackPlays().every(p => p.listen_id === l[0].id));
+});
+
+test('shuffled tracks from different albums do not count', () => {
+  const s = sim();
+  for (let i = 0; i < 8; i++) s.play({ title: 'T' + i, artist: 'A' + i, album: 'Album ' + i, length: 200 }, 200);
+  s.stop(31 * 60);
+  assert.equal(s.listens().length, 0);
+  assert.equal(s.trackPlays().length, 8);
+});
+
+test('two albums back to back give two listens', () => {
+  const s = sim();
+  for (const tr of album('Blue Train', 'John Coltrane', 4)) s.play(tr, 240);
+  for (const tr of album('Moanin', 'Art Blakey', 4)) s.play(tr, 240);
+  s.stop(31 * 60);
+  assert.deepEqual(s.listens().map(l => l.album_title).sort(), ['Blue Train', 'Moanin']);
+});
+
+test('skipping through tracks quickly does not count', () => {
+  const s = sim();
+  for (const tr of album('Skipped', 'Someone', 6)) s.play(tr, 10);
+  s.stop(31 * 60);
+  assert.equal(s.listens().length, 0);
+});
+
+test('a short pause keeps the session; time paused is not counted', () => {
+  const s = sim();
+  const tracks = album('Pausey', 'P', 3, 300);
+  s.play(tracks[0], 300);
+  s.pause(tracks[1], 10 * 60);
+  s.play(tracks[1], 300);
+  s.play(tracks[2], 300);
+  s.stop(31 * 60);
+  const l = s.listens();
+  assert.equal(l.length, 1);
+  assert.equal(l[0].tracks_played, 3);
+  assert.ok(l[0].played_seconds <= 900, 'paused time excluded');
+});
+
+test('a single long track counts by minutes', () => {
+  const s = sim();
+  s.play({ title: 'Symphony No. 9', artist: 'Beethoven', album: 'Symphony No. 9', length: 4000 }, 1200);
+  s.stop(31 * 60);
+  assert.equal(s.listens().length, 1);
+});
+
+test('session stays open until the gap passes', () => {
+  const s = sim();
+  for (const tr of album('Open', 'O', 3)) s.play(tr, 240);
+  s.stop(5 * 60);
+  assert.equal(s.listens().length, 0);
+  assert.equal(s.tracker.current().length, 1);
+  s.stop(30 * 60);
+  assert.equal(s.listens().length, 1);
+  assert.equal(s.tracker.current().length, 0);
+});
+
+test('flush on shutdown records qualifying sessions', () => {
+  const s = sim();
+  for (const tr of album('Flushed', 'F', 3)) s.play(tr, 240);
+  s.tracker.flush(new Date('2026-12-09T19:00:00Z'));
+  assert.equal(s.listens().length, 1);
+});
+
+test('compilation artist detection', () => {
+  assert.equal(pickAlbumArtist([{ artist: 'A' }, { artist: 'B' }, { artist: 'C' }, { artist: 'D' }]), 'Various Artists');
+  assert.equal(pickAlbumArtist([{ artist: 'A / Guest' }, { artist: 'A' }, { artist: 'A / Other' }]), 'A');
+});
+
+test('repeat listens of same album reuse the album row', () => {
+  const s = sim();
+  for (const tr of album('Again', 'R', 3)) s.play(tr, 240);
+  s.stop(31 * 60);
+  for (const tr of album('Again', 'R', 3)) s.play(tr, 240);
+  s.stop(31 * 60);
+  const l = s.listens();
+  assert.equal(l.length, 2);
+  assert.equal(l[0].album_id, l[1].album_id);
+});

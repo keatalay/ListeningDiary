@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add a listen · ListeningDiary</title>
+<style>
+  :root { --bg:#fafaf8; --fg:#1d1d1b; --muted:#6b6b66; --line:#e3e2dc; --accent:#2f5d50; --card:#fff; --err:#a33; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#161615; --fg:#ecebe6; --muted:#9a9993; --line:#2e2e2b; --accent:#7fbfa9; --card:#1f1f1d; --err:#e88; } }
+  * { box-sizing:border-box; }
+  body { margin:0; font:16px/1.45 system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); }
+  main { max-width:640px; margin:0 auto; padding:24px 16px 64px; }
+  h1 { font-size:1.5rem; margin:0 0 4px; } a { color:var(--accent); }
+  .sub { color:var(--muted); margin:0 0 24px; }
+  label { display:block; font-weight:600; margin:18px 0 6px; font-size:.9rem; }
+  input, select, textarea, button { font:inherit; color:inherit; }
+  input, select, textarea { width:100%; padding:10px 12px; border:1px solid var(--line); border-radius:8px; background:var(--card); }
+  textarea { min-height:70px; resize:vertical; }
+  .row { display:flex; gap:12px; } .row > * { flex:1; }
+  .results { list-style:none; margin:6px 0 0; padding:0; border:1px solid var(--line); border-radius:8px; background:var(--card); overflow:hidden; }
+  .results:empty { display:none; }
+  .results li { display:flex; gap:12px; align-items:center; padding:8px 10px; cursor:pointer; border-top:1px solid var(--line); }
+  .results li:first-child { border-top:0; }
+  .results li:hover, .results li[aria-selected=true] { background:color-mix(in srgb, var(--accent) 12%, transparent); }
+  .art { width:48px; height:48px; border-radius:4px; background:var(--line); object-fit:cover; flex:none; }
+  .meta { color:var(--muted); font-size:.85rem; }
+  .badge { font-size:.72rem; padding:1px 6px; border-radius:99px; border:1px solid var(--accent); color:var(--accent); margin-left:6px; white-space:nowrap; }
+  .chosen { display:flex; gap:12px; align-items:center; padding:10px; border:1px solid var(--accent); border-radius:8px; background:var(--card); }
+  .chosen .art { width:64px; height:64px; } .chosen > div { flex:1; }
+  .linkbtn { background:none; border:0; padding:0; color:var(--accent); cursor:pointer; text-decoration:underline; font-size:.9rem; }
+  .primary { margin-top:24px; width:100%; padding:12px; border:0; border-radius:8px; background:var(--accent); color:var(--bg); font-weight:600; cursor:pointer; }
+  .primary:disabled { opacity:.5; cursor:default; }
+  .msg { margin-top:12px; min-height:1.4em; } .msg.err { color:var(--err); }
+  .hidden { display:none !important; }
+  h2 { font-size:1.05rem; margin:40px 0 8px; }
+  .recent { list-style:none; padding:0; margin:0; } .recent li { display:flex; gap:12px; align-items:center; padding:8px 0; border-top:1px solid var(--line); }
+  .recent li > div { flex:1; }
+</style>
+</head>
+<body>
+<main>
+  <p class="meta"><a href="/">← Diary</a></p>
+  <h1>Add a listen</h1>
+  <p class="sub">For records, CDs, tapes, and anything you played outside Roon.</p>
+
+  <form id="form" autocomplete="off">
+    <label for="q">Album</label>
+    <div id="searchBox">
+      <input id="q" type="search" placeholder="Search artist or album…" aria-controls="results" aria-autocomplete="list">
+      <ul id="results" class="results" role="listbox"></ul>
+      <p class="meta" id="searchNote"></p>
+      <button type="button" class="linkbtn" id="manualToggle">Can't find it? Type the album in yourself</button>
+    </div>
+    <div id="manualBox" class="hidden">
+      <div class="row">
+        <div><label for="mArtist">Artist</label><input id="mArtist"></div>
+        <div><label for="mTitle">Album title</label><input id="mTitle"></div>
+      </div>
+      <label for="mYear">Year (optional)</label><input id="mYear" inputmode="numeric" maxlength="4" style="max-width:120px">
+      <p><button type="button" class="linkbtn" id="backToSearch">Back to search</button></p>
+    </div>
+    <div id="chosen" class="chosen hidden"></div>
+
+    <div class="row">
+      <div><label for="date">Date</label><input id="date" type="date" required></div>
+      <div><label for="time">Time (optional)</label><input id="time" type="time"></div>
+    </div>
+
+    <label for="format">Format</label>
+    <select id="format" required></select>
+
+    <label for="service">Where / how (optional)</label>
+    <input id="service" placeholder="e.g. Bandcamp, car stereo, friend's turntable" maxlength="200">
+
+    <label for="notes">Notes (optional)</label>
+    <textarea id="notes" maxlength="2000"></textarea>
+
+    <button class="primary" id="submit" type="submit" disabled>Add listen</button>
+    <p class="msg" id="msg" role="status"></p>
+  </form>
+
+  <h2>Recently added by hand</h2>
+  <ul class="recent" id="recent"></ul>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let chosen = null, manualMode = false, results = [], active = -1, timer, seq = 0;
+const FORMAT_LABEL = {};
+
+function today() { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); }
+$('date').value = today(); $('date').max = today();
+
+async function api(url, opts) {
+  const res = await fetch(url, opts);
+  if (res.status === 204) return null;
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || res.statusText);
+  return body;
+}
+
+api('/api/formats').then(fs => {
+  const last = localStorage.getItem('ld.lastFormat') || 'vinyl';
+  $('format').innerHTML = fs.map(f => { FORMAT_LABEL[f.id] = f.label; return `<option value="${f.id}" ${f.id === last ? 'selected' : ''}>${esc(f.label)}</option>`; }).join('');
+  loadRecent();
+});
+
+function artImg(url, cls = 'art') { return url ? `<img class="${cls}" src="${esc(url)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : `<div class="${cls}"></div>`; }
+
+function render() {
+  $('results').innerHTML = results.map((r, i) => `
+    <li role="option" data-i="${i}" aria-selected="${i === active}">
+      ${artImg(r.artwork_url)}
+      <div><div>${esc(r.title)}${r.origin === 'library' ? '<span class="badge">In your diary</span>' : ''}</div>
+      <div class="meta">${esc(r.artist)}${r.year ? ' · ' + r.year : ''}${r.type ? ' · ' + esc(r.type) : ''}${r.listen_count ? ' · ' + r.listen_count + ' listen' + (r.listen_count > 1 ? 's' : '') : ''}</div></div>
+    </li>`).join('');
+}
+
+$('q').addEventListener('input', () => {
+  clearTimeout(timer);
+  const q = $('q').value.trim();
+  if (q.length < 2) { results = []; render(); $('searchNote').textContent = ''; return; }
+  timer = setTimeout(async () => {
+    const my = ++seq;
+    $('searchNote').textContent = 'Searching…';
+    try {
+      const body = await api('/api/albums/search?q=' + encodeURIComponent(q));
+      if (my !== seq) return;
+      results = body.results; active = results.length ? 0 : -1; render();
+      $('searchNote').textContent = body.musicbrainz_error ? 'Online lookup unavailable right now; showing albums already in your diary.' : (results.length ? '' : 'No matches.');
+    } catch (e) { if (my === seq) $('searchNote').textContent = 'Search failed: ' + e.message; }
+  }, 350);
+});
+$('q').addEventListener('keydown', e => {
+  if (!results.length) return;
+  if (e.key === 'ArrowDown') { active = Math.min(active + 1, results.length - 1); render(); e.preventDefault(); }
+  else if (e.key === 'ArrowUp') { active = Math.max(active - 1, 0); render(); e.preventDefault(); }
+  else if (e.key === 'Enter' && active >= 0) { choose(results[active]); e.preventDefault(); }
+});
+$('results').addEventListener('click', e => { const li = e.target.closest('li'); if (li) choose(results[+li.dataset.i]); });
+
+function choose(r) {
+  chosen = r;
+  $('chosen').innerHTML = `${artImg(r.artwork_url)}<div><div><strong>${esc(r.title)}</strong></div><div class="meta">${esc(r.artist)}${r.year ? ' · ' + r.year : ''}</div></div><button type="button" class="linkbtn" id="change">Change</button>`;
+  $('chosen').classList.remove('hidden'); $('searchBox').classList.add('hidden');
+  $('change').onclick = () => { chosen = null; $('chosen').classList.add('hidden'); $('searchBox').classList.remove('hidden'); $('q').focus(); validate(); };
+  validate();
+}
+function setManual(on) {
+  manualMode = on; chosen = null;
+  $('manualBox').classList.toggle('hidden', !on); $('searchBox').classList.toggle('hidden', on); $('chosen').classList.add('hidden');
+  if (on) { const q = $('q').value.trim(); if (q && !$('mTitle').value) $('mTitle').value = q; $('mArtist').focus(); }
+  validate();
+}
+$('manualToggle').onclick = () => setManual(true);
+$('backToSearch').onclick = () => setManual(false);
+['mArtist', 'mTitle', 'date'].forEach(id => $(id).addEventListener('input', validate));
+
+function albumPayload() {
+  if (manualMode) return { artist: $('mArtist').value.trim(), title: $('mTitle').value.trim(), year: $('mYear').value.trim() || null };
+  if (!chosen) return null;
+  return chosen.id ? { id: chosen.id } : { title: chosen.title, artist: chosen.artist, year: chosen.year, musicbrainz_release_group_id: chosen.musicbrainz_release_group_id, artwork_url: chosen.artwork_url };
+}
+function validate() {
+  const a = albumPayload();
+  $('submit').disabled = !(a && (a.id || (a.artist && a.title)) && $('date').value);
+}
+
+function listenedAt() {
+  const d = $('date').value, t = $('time').value;
+  return t ? new Date(`${d}T${t}`).toISOString() : d; // date-only when no time given
+}
+
+$('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('submit').disabled = true; $('msg').className = 'msg'; $('msg').textContent = 'Saving…';
+  try {
+    const l = await api('/api/manual-listens', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
+      album: albumPayload(), listened_at: listenedAt(), format: $('format').value, service: $('service').value, notes: $('notes').value }) });
+    localStorage.setItem('ld.lastFormat', $('format').value);
+    $('msg').textContent = `Added ${l.album_title} by ${l.album_artist}.`;
+    $('q').value = ''; results = []; render(); $('notes').value = ''; $('time').value = '';
+    ['mArtist', 'mTitle', 'mYear'].forEach(id => $(id).value = '');
+    setManual(false); loadRecent();
+  } catch (err) { $('msg').className = 'msg err'; $('msg').textContent = 'Could not save: ' + err.message; validate(); }
+});
+
+function fmtWhen(s) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return new Date(s + 'T12:00:00').toLocaleDateString();
+  return new Date(s).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+}
+async function loadRecent() {
+  const rows = await api('/api/manual-listens/recent').catch(() => []);
+  $('recent').innerHTML = rows.length ? rows.map(r => `<li>${artImg(r.artwork_url)}<div><div>${esc(r.album_title)} <span class="meta">· ${esc(r.album_artist)}</span></div>
+    <div class="meta">${fmtWhen(r.listened_at)} · ${esc(FORMAT_LABEL[r.format] || r.format)}${r.service ? ' · ' + esc(r.service) : ''}</div></div>
+    <button type="button" class="linkbtn" data-del="${r.id}">Delete</button></li>`).join('') : '<li class="meta">Nothing yet.</li>';
+}
+$('recent').addEventListener('click', async e => {
+  const id = e.target.dataset.del; if (!id) return;
+  if (e.target.textContent !== 'Confirm delete') { e.target.textContent = 'Confirm delete'; return; }
+  await api('/api/manual-listens/' + id, { method: 'DELETE' }).catch(err => { $('msg').className = 'msg err'; $('msg').textContent = 'Could not delete: ' + err.message; });
+  loadRecent();
+});
+</script>
+</body>
+</html>
