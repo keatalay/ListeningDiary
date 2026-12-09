@@ -53,11 +53,20 @@ function render(list) {
         p.artist && p.artist !== p.album_artist ? el('div', { class: 'muted' }, p.artist) : null,
         p.track_length ? el('div', { class: 'progress' }, el('i', { id: 'bar' })) : null,
         p.track_length ? el('div', { class: 'times muted' }, el('span', { id: 'pos' }), el('span', {}, LD.fmtClock(p.track_length))) : null) : null,
-      el('p', { class: 'session muted' }, 'Listening for ', el('span', { class: 'timer' + (p.playing ? '' : ' paused'), id: 'timer' }), ` · ${LD.plural(p.tracks, 'track')} so far · `,
-        p.will_count ? 'long enough to count as a listen' : 'not long enough to count as a listen yet'),
+      el('p', { class: 'session muted' }, 'Listening for ', el('span', { class: 'timer' + (p.playing ? '' : ' paused'), id: 'timer' }), ` · ${LD.plural(p.tracks, 'track')} so far`),
+      p.saved_listen_id
+        ? el('p', {}, el('span', { class: 'badge', style: 'margin-left:0' }, '✓ In your diary'), ' ', el('a', { href: '/listen/' + p.saved_listen_id }, 'Add notes ›'))
+        : el('p', {}, el('button', { class: 'btn', id: 'save', onclick: () => saveNow(p) }, 'Add to Diary Now'),
+            el('span', { class: 'meta', style: 'margin-left:12px' }, p.will_count ? 'Otherwise it goes to To Review when it ends.' : 'It isn’t long enough to be counted by itself yet.')),
       p.album_id ? el('p', {}, el('a', { href: '/album/' + p.album_id }, 'Your listens of this album ›')) : null)));
   tick();
   loadInfo(p);
+}
+
+async function saveNow(p) {
+  const b = $('save'); b.disabled = true; b.textContent = 'Adding…';
+  try { await LD.api('/api/now-playing/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ zone: p.zone_id }) }); await LD.refreshStatus(); }
+  catch (e) { b.disabled = false; b.textContent = 'Add to Diary Now'; alert('Couldn’t add it: ' + e.message); }
 }
 
 function tick() {
@@ -78,18 +87,18 @@ async function loadInfo(p) {
   const key = p.zone_id + '\u0001' + p.album;
   if (infoFor === key) { renderInfo(); return; }
   infoFor = key; info = null;
-  $('mb').replaceChildren(el('h2', {}, 'About this album'), el('p', { class: 'muted' }, 'Looking it up on MusicBrainz…'));
+  $('mb').replaceChildren(el('h2', {}, 'About This Album'), el('p', { class: 'muted' }, 'Looking it up on MusicBrainz…'));
   try {
     const r = await LD.api('/api/now-playing/info?zone=' + encodeURIComponent(p.zone_id));
     if (infoFor !== key) return;
     info = r.info;
     if (!p.image_key && info) render(LD.status.now_playing); else renderInfo();
   } catch (e) {
-    if (infoFor === key) $('mb').replaceChildren(el('h2', {}, 'About this album'), el('p', { class: 'muted' }, 'Couldn’t reach MusicBrainz right now.'));
+    if (infoFor === key) $('mb').replaceChildren(el('h2', {}, 'About This Album'), el('p', { class: 'muted' }, 'Couldn’t reach MusicBrainz right now. ', el('button', { class: 'linkbtn', onclick: () => { infoFor = null; loadInfo(current); } }, 'Try again')));
   }
 }
 function renderInfo() {
-  $('mb').replaceChildren(el('h2', {}, 'About this album'), LD.renderMbInfo(info, { track: current && current.track }));
+  $('mb').replaceChildren(el('h2', {}, 'About This Album'), LD.renderMbInfo(info, { track: current && current.track }));
 }
 
 LD.on('status', s => render(s.now_playing || []));

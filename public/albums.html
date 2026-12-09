@@ -28,7 +28,7 @@ document.addEventListener('DOMContentLoaded', () => {
 const { el } = LD;
 const $ = id => document.getElementById(id);
 const PAGE = 120;
-const st = { items: [], more: true, loading: false };
+const st = { items: [], more: false, loading: false, gen: 0 };
 $('sort').value = localStorage.getItem('ld.albumSort') || 'recent';
 
 const url = (offset, limit = PAGE) => {
@@ -36,17 +36,30 @@ const url = (offset, limit = PAGE) => {
   if ($('q').value.trim()) p.set('q', $('q').value.trim());
   return '/api/albums?' + p;
 };
+// Each reset starts a new generation; answers from an older one (a search
+// typed since, or a page still loading) are dropped instead of appended.
 async function reset(keep = false) {
+  const gen = ++st.gen;
   const limit = keep ? Math.max(st.items.length, PAGE) : PAGE;
-  st.items = await LD.api(url(0, limit));
-  st.more = st.items.length === limit;
+  st.more = false;
+  const rows = await LD.api(url(0, limit));
+  if (gen !== st.gen) return;
+  st.items = rows;
+  st.more = rows.length === limit;
   render();
 }
 async function more() {
   if (st.loading || !st.more) return;
   st.loading = true;
-  try { const rows = await LD.api(url(st.items.length)); st.items.push(...rows); st.more = rows.length === PAGE; render(); }
-  finally { st.loading = false; }
+  const gen = st.gen;
+  try {
+    const rows = await LD.api(url(st.items.length));
+    if (gen !== st.gen) return;
+    const seen = new Set(st.items.map(a => a.id));
+    st.items.push(...rows.filter(a => !seen.has(a.id)));
+    st.more = rows.length === PAGE;
+    render();
+  } finally { st.loading = false; }
 }
 function render() {
   $('empty').hidden = st.items.length > 0;

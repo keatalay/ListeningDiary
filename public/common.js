@@ -98,12 +98,12 @@
   }
 
   // ---- Header -----------------------------------------------------------------
-  const PAGES = [['/', 'Diary'], ['/albums', 'Albums'], ['/review', 'To review'], ['/add', 'Add a listen']];
+  const PAGES = [['/', 'Diary'], ['/albums', 'Albums'], ['/review', 'To Review'], ['/add', 'Add a Listen']];
   function renderHeader() {
     const top = document.getElementById('top');
     if (!top) return;
     const here = location.pathname.replace(/\/$/, '') || '/';
-    const section = here.startsWith('/album/') ? '/albums' : here;
+    const section = here.startsWith('/album/') || here.startsWith('/listen/') ? '/albums' : here;
     top.className = 'top';
     top.replaceChildren(el('div', { class: 'bar' },
       el('a', { class: 'brand', href: '/' }, 'Listening Diary'),

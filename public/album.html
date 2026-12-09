@@ -12,9 +12,9 @@
 <main class="wide">
   <a class="back" href="/" id="back">← Diary</a>
   <div id="head"><p class="muted">Loading…</p></div>
-  <h2>Your listens</h2>
+  <h2>Your Listens</h2>
   <ul class="history" id="history"></ul>
-  <h2>About this album</h2>
+  <h2>About This Album</h2>
   <section id="mb"><p class="muted">Looking it up on MusicBrainz…</p></section>
 </main>
 <script>
@@ -48,7 +48,7 @@ function renderHead() {
         stats.first_listened ? stat(LD.fmtDay(stats.first_listened), 'first listen') : null,
         stats.last_listened && stats.plays > 1 ? stat(LD.fmtDay(stats.last_listened), 'latest listen') : null,
         stats.played_seconds ? stat(LD.fmtMinutes(stats.played_seconds), 'played in Roon') : null),
-      el('p', { style: 'margin-top:18px' }, el('a', { class: 'btn secondary small', href: '/add?album=' + a.id }, 'Add a listen of this album')))));
+      el('p', { style: 'margin-top:18px' }, el('a', { class: 'btn secondary small', href: '/add?album=' + a.id }, 'Add a Listen of This Album')))));
 }
 
 function renderHistory() {
@@ -71,9 +71,9 @@ function renderHistory() {
     };
     return el('li', {},
       el('div', { class: 'head' },
-        el('div', {}, el('span', { class: 'when' }, LD.fmtWhen(l.listened_at)),
+        el('div', {}, el('a', { class: 'when', href: '/listen/' + l.id }, LD.fmtWhen(l.listened_at)),
           l.status === 'pending' ? el('a', { class: 'badge', href: '/review' }, 'waiting for review') : null),
-        remove),
+        el('span', {}, el('a', { href: '/listen/' + l.id, style: 'margin-right:16px;font-size:0.9rem' }, l.notes ? 'Details ›' : 'Add notes ›'), remove)),
       el('div', { class: 'meta' }, facts),
       l.notes ? el('div', { class: 'notes' }, l.notes) : null,
       l.tracks && l.tracks.length ? el('details', {}, el('summary', {}, 'Tracks played'),
@@ -84,7 +84,7 @@ function renderHistory() {
 
 async function loadInfo() {
   try { info = (await LD.api(`/api/albums/${id}/info`)).info; }
-  catch { $('mb').replaceChildren(el('p', { class: 'muted' }, 'Couldn’t reach MusicBrainz right now.')); info = undefined; return; }
+  catch { $('mb').replaceChildren(el('p', { class: 'muted' }, 'Couldn’t reach MusicBrainz right now. ', el('button', { class: 'linkbtn', onclick: () => { $('mb').replaceChildren(el('p', { class: 'muted' }, 'Looking it up on MusicBrainz…')); loadInfo(); } }, 'Try again'))); info = undefined; return; }
   renderInfo();
   if (!data.album.artwork_url && info) renderHead();
 }

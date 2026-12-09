@@ -154,3 +154,24 @@ test('Roon: shuffle across the library never makes a listen', () => {
   r.queueEnds(null, 40 * 60);
   assert.equal(r.listens().length, 0);
 });
+
+test('Roon: "add to diary now" saves an accepted listen that the rest of the album extends', () => {
+  const r = roon();
+  const tracks = album('Saved', 'S', 6, 240);
+  r.play(tracks[0], 240); r.play(tracks[1], 100);
+  const id = r.tracker.saveNow('z1', r.now);
+  assert.ok(id);
+  assert.equal(r.tracker.saveNow('z1', r.now), id, 'saving twice is one listen');
+  const { listListens } = require('../src/db');
+  let l = listListens(r.db);
+  assert.equal(l.length, 1);
+  assert.equal(r.tracker.current(r.now)[0].saved_listen_id, id);
+  r.play(tracks[1], 140);
+  tracks.slice(2).forEach(tr => r.play(tr, 240));
+  r.queueEnds(tracks[5], 40 * 60);
+  l = listListens(r.db);
+  assert.equal(l.length, 1);
+  assert.equal(r.listens().length, 0, 'nothing waiting for review');
+  assert.equal(l[0].tracks_played, 6);
+  assert.ok(Math.abs(l[0].played_seconds - 1440) <= 30, l[0].played_seconds);
+});

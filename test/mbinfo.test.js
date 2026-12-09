@@ -59,3 +59,18 @@ test('a low-confidence search result is not used', async () => {
   const fetchImpl = async () => ({ ok: true, status: 200, json: async () => ({ 'release-groups': [{ id: 'x', score: 60 }] }) });
   assert.equal(await albumInfo(db, { artist: 'Nobody', title: 'Nothing' }, { fetchImpl }), null);
 });
+
+test('busy (503) and dropped requests are retried', async () => {
+  const { mbGet } = require('../src/musicbrainz');
+  let n = 0;
+  const fetchImpl = async () => {
+    n++;
+    if (n === 1) throw new TypeError('fetch failed');
+    if (n === 2) return { ok: false, status: 503, json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => ({ fine: true }) };
+  };
+  assert.deepEqual(await mbGet('release/x', { fetchImpl, retryDelayMs: 1 }), { fine: true });
+  assert.equal(n, 3);
+  n = 10;
+  await assert.rejects(mbGet('release/y', { fetchImpl: async () => ({ ok: false, status: 400, json: async () => ({}) }), retryDelayMs: 1 }), /400/);
+});

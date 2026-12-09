@@ -50,7 +50,7 @@ function createServer(ctx) {
     next();
   });
 
-  for (const [route, file] of [['/review', 'review.html'], ['/now-playing', 'now-playing.html'], ['/albums', 'albums.html'], ['/album/:id', 'album.html']]) {
+  for (const [route, file] of [['/review', 'review.html'], ['/now-playing', 'now-playing.html'], ['/albums', 'albums.html'], ['/album/:id', 'album.html'], ['/listen/:id', 'listen.html']]) {
     app.get(route, (req, res) => res.sendFile(path.join(PAGES, file)));
   }
 
@@ -90,6 +90,40 @@ function createServer(ctx) {
     } catch (e) { res.status(502).json({ error: `MusicBrainz lookup failed: ${e.message}` }); }
   });
 
+  // One listen with its album and the tracks heard (Roon).
+  app.get('/api/listens/:id', (req, res, next) => {
+    if (!/^\d+$/.test(req.params.id)) return next(); // e.g. /api/listens/months
+    const l = ctx.db.prepare(`SELECT l.*, a.title AS album_title, a.artist AS album_artist, a.year, a.artwork_url
+      FROM listens l JOIN albums a ON a.id = l.album_id WHERE l.id = ?`).get(Number(req.params.id));
+    if (!l) return res.status(404).json({ error: 'no such listen' });
+    l.tracks = ctx.db.prepare('SELECT track, artist, played_seconds, length_seconds, started_at FROM track_plays WHERE listen_id = ? ORDER BY started_at, id').all(l.id);
+    l.other_listens = ctx.db.prepare("SELECT id, listened_at, format, source FROM listens WHERE album_id = ? AND id != ? AND status = 'accepted' ORDER BY listened_at DESC").all(l.album_id, l.id);
+    res.json(l);
+  });
+  // Edit a listen. Notes and "where / how" work for every listen; format and
+  // date only for listens entered by hand (Roon's are measured).
+  app.patch('/api/listens/:id', (req, res) => {
+    const l = ctx.db.prepare('SELECT * FROM listens WHERE id = ?').get(Number(req.params.id));
+    if (!l) return res.status(404).json({ error: 'no such listen' });
+    const b = req.body || {};
+    const text = (v, max) => (v == null ? null : String(v).trim().slice(0, max) || null);
+    const set = {};
+    if ('notes' in b) set.notes = text(b.notes, 2000);
+    if ('service' in b) set.service = text(b.service, 200);
+    if (l.source === 'manual' && 'format' in b) {
+      if (!/^(vinyl|cd|cassette|streaming|digital_file|radio|live|other)$/.test(String(b.format))) return res.status(400).json({ error: 'unknown format' });
+      set.format = b.format;
+    }
+    if (l.source === 'manual' && 'listened_at' in b) {
+      const v = String(b.listened_at || '');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v) && isNaN(Date.parse(v))) return res.status(400).json({ error: 'listened_at must be YYYY-MM-DD or ISO 8601' });
+      set.listened_at = /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : new Date(v).toISOString();
+    }
+    const cols = Object.keys(set);
+    if (cols.length) ctx.db.prepare(`UPDATE listens SET ${cols.map(c => c + ' = @' + c).join(', ')} WHERE id = @id`).run({ ...set, id: l.id });
+    res.json(ctx.db.prepare('SELECT * FROM listens WHERE id = ?').get(l.id));
+  });
+
   // Remove a listen (e.g. one the tracker shouldn't have counted).
   app.delete('/api/listens/:id', (req, res) => {
     const r = ctx.db.prepare('DELETE FROM listens WHERE id = ?').run(Number(req.params.id));
@@ -127,6 +161,13 @@ function createServer(ctx) {
     };
   }
   app.get('/api/status', (req, res) => res.json(status()));
+
+  // "Add to diary now" on the Now Playing page.
+  app.post('/api/now-playing/save', (req, res) => {
+    const id = ctx.tracker && ctx.tracker.saveNow(String((req.body && req.body.zone) || ''));
+    if (!id) return res.status(404).json({ error: 'nothing playing in that zone' });
+    res.json({ id });
+  });
 
   // MusicBrainz details for what a zone is playing, by artist and album name.
   app.get('/api/now-playing/info', async (req, res) => {

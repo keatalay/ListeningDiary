@@ -71,3 +71,17 @@ test('changes are pushed to open pages as server-sent events', () => withServer(
   });
   assert.match(got, /event: changed\ndata: \{"pending_review":0\}/);
 }));
+
+test('listen detail and editing notes on a Roon listen', () => withServer(async ({ db, base, get }) => {
+  const id = insertListen(db, { album_id: upsertAlbum(db, { title: 'Aja', artist: 'Steely Dan' }), listened_at: '2026-12-01T20:00:00.000Z', source: 'roon', format: 'roon', zone_name: 'Office' });
+  const l = await get('/api/listens/' + id);
+  assert.equal(l.album_title, 'Aja');
+  assert.deepEqual(l.tracks, []);
+  const patch = body => fetch(`${base}/api/listens/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(r => r.json());
+  const r = await patch({ notes: '  Great on the big speakers ', format: 'vinyl', listened_at: '2020-01-01' });
+  assert.equal(r.notes, 'Great on the big speakers');
+  assert.equal(r.format, 'roon', 'Roon listens keep their format');
+  assert.equal(r.listened_at, '2026-12-01T20:00:00.000Z', 'and their time');
+  assert.equal((await patch({ notes: '' })).notes, null);
+  assert.ok(Array.isArray(await get('/api/listens/months')));
+}));

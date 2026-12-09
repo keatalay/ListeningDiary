@@ -130,7 +130,7 @@ function render() {
   if (!state.items.length) {
     root.replaceChildren(el('p', { class: 'empty muted' }, state.q || state.format
       ? 'No listens match.'
-      : 'No listens yet. Albums you play in Roon appear under “To review” first; you can also add one by hand.'));
+      : 'No listens yet. Albums you play in Roon appear under “To Review” first; you can also add one by hand.'));
     return;
   }
   // month -> day -> album (several listens of one album on one day are one row with ×N)

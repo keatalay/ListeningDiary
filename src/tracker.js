@@ -238,7 +238,7 @@ class ListenTracker extends EventEmitter {
     const s = st.session;
     st.session = null;
     if (!s || s.tracks.length === 0) return null;
-    const prev = this._continuedListen(st, s, pickAlbumArtist(s.tracks));
+    const prev = (s.saved && this.db.prepare('SELECT * FROM listens WHERE id = ?').get(s.saved)) || this._continuedListen(st, s, pickAlbumArtist(s.tracks));
     if (!prev && !s.repeat) s.tracks = [...this._earlierTracks(st, s), ...s.tracks];
     const played = s.tracks.reduce((a, t) => a + t.played, 0);
     const counted = new Set(s.tracks.filter(t => t.played >= this.opts.minTrackSeconds).map(t => t.track)).size;
@@ -253,8 +253,9 @@ class ListenTracker extends EventEmitter {
       const names = new Set(this.db.prepare('SELECT DISTINCT track FROM track_plays WHERE listen_id = ? AND played_seconds >= ?')
         .all(prev.id, this.opts.minTrackSeconds).map(r => r.track));
       for (const t of s.tracks) if (t.played >= this.opts.minTrackSeconds) names.add(t.track);
+      const added = s.tracks.filter(t => !t.linked).reduce((a, t) => a + t.played - (t.played_before_save || 0), 0);
       this.db.prepare('UPDATE listens SET ended_at = ?, tracks_played = ?, played_seconds = ? WHERE id = ?')
-        .run(endedAt, Math.max(names.size, prev.tracks_played || 0), Math.round((prev.played_seconds || 0) + played), prev.id);
+        .run(endedAt, Math.max(names.size, prev.tracks_played || 0), Math.round((prev.played_seconds || 0) + added), prev.id);
       for (const t of s.tracks) if (t.row_id) link.run(prev.id, t.row_id);
       this.log(`[tracker] ${st.zone_name}: "${s.album}" continued the listen from ${prev.listened_at}`);
       this.emit('listen', { id: prev.id });
@@ -283,6 +284,38 @@ class ListenTracker extends EventEmitter {
     this.emit('listen', ev);
     this.emit('pending', ev);
     return listenId;
+  }
+
+  // "Add to diary now" from the Now Playing page: record what's playing in a
+  // zone as an accepted listen straight away. The rest of the session keeps
+  // extending that listen, so it is never counted twice.
+  saveNow(zoneId, now = new Date()) {
+    const st = this.zones.get(zoneId);
+    if (!st || !st.session) return null;
+    this._accrue(st, now);
+    const s = st.session;
+    if (s.saved && this.db.prepare('SELECT 1 FROM listens WHERE id = ?').get(s.saved)) return s.saved;
+    const all = st.track ? [...s.tracks, st.track] : s.tracks;
+    const played = all.reduce((a, t) => a + t.played, 0);
+    const counted = new Set(all.filter(t => t.played >= this.opts.minTrackSeconds).map(t => t.track)).size;
+    const albumId = upsertAlbum(this.db, {
+      title: s.album, artist: pickAlbumArtist(all), roon_key: s.image_key,
+      artwork_url: s.image_key ? `/art/${encodeURIComponent(s.image_key)}` : null,
+    });
+    const id = insertListen(this.db, {
+      album_id: albumId, source: 'roon', format: 'roon', status: 'accepted',
+      listened_at: ((all[0] && all[0].started_at) || s.started_at).toISOString(), ended_at: now.toISOString(),
+      zone_name: st.zone_name, tracks_played: counted, played_seconds: Math.round(played),
+    });
+    const link = this.db.prepare('UPDATE track_plays SET listen_id = ? WHERE id = ?');
+    for (const t of s.tracks) { if (t.row_id) link.run(id, t.row_id); t.linked = true; }
+    // The track playing now is recorded when it ends; count only what's still to come.
+    if (st.track) st.track.played_before_save = st.track.played;
+    s.saved = id;
+    this.log(`[tracker] ${st.zone_name}: "${s.album}" added to the diary from Now Playing`);
+    this.emit('listen', { id });
+    this.emit('change');
+    return id;
   }
 
   // For the status endpoint: what's in progress right now. played_seconds is
@@ -320,6 +353,7 @@ class ListenTracker extends EventEmitter {
         played_seconds: Math.round(played),
         // Whether it's already long enough to land in the review queue when it ends.
         will_count: counted >= this.opts.minTracks || played >= this.opts.minAlbumMinutes * 60,
+        saved_listen_id: st.session.saved || null,
       };
     });
   }

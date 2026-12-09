@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Listen · Listening Diary</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/common.js" defer></script>
+</head>
+<body>
+<header id="top"></header>
+<main>
+  <a class="back" href="/" id="back">← Album</a>
+  <div id="head"><p class="muted">Loading…</p></div>
+  <dl class="facts mbfacts" id="facts"></dl>
+  <form id="form" autocomplete="off">
+    <div id="manual-fields" hidden>
+      <div class="row">
+        <div><label for="date">Date</label><input id="date" type="date"></div>
+        <div><label for="time">Time (optional)</label><input id="time" type="time"></div>
+      </div>
+      <label for="format">Format</label>
+      <select id="format"></select>
+    </div>
+    <label for="service">Where / how</label>
+    <input id="service" maxlength="200" placeholder="e.g. headphones, friend's turntable, late night">
+    <label for="notes">Notes</label>
+    <textarea id="notes" maxlength="2000" rows="6" placeholder="What stood out?"></textarea>
+    <div class="edit-actions">
+      <button class="btn" id="save" type="submit" disabled>Save</button>
+      <span class="meta" id="msg" role="status"></span>
+      <span style="flex:1"></span>
+      <button class="linkbtn danger" id="remove" type="button">Remove This Listen</button>
+    </div>
+  </form>
+  <section id="tracks-sec" hidden>
+    <h2>Tracks Played</h2>
+    <ol class="tracklist" id="tracks"></ol>
+  </section>
+  <section id="others-sec" hidden>
+    <h2>Other Listens of This Album</h2>
+    <ul class="history" id="others"></ul>
+  </section>
+</main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+const { el } = LD;
+const $ = id => document.getElementById(id);
+const id = location.pathname.split('/').pop();
+let l = null, dirty = false;
+
+async function load() {
+  try { l = await LD.api('/api/listens/' + id); }
+  catch { $('head').replaceChildren(el('h1', { style: 'margin-top:20px' }, 'Listen not found'), el('p', { class: 'muted' }, 'It may have been removed.')); $('form').hidden = true; return; }
+  document.title = `${l.album_title} · ${LD.fmtDay(l.listened_at)} · Listening Diary`;
+  $('back').href = '/album/' + l.album_id; $('back').textContent = '← ' + l.album_title;
+  $('head').replaceChildren(el('div', { class: 'listen-head' },
+    el('a', { href: '/album/' + l.album_id }, LD.cover(l.artwork_url, 300)),
+    el('div', {},
+      el('h1', {}, LD.fmtWhen(l.listened_at)),
+      el('div', { class: 'title' }, el('a', { href: '/album/' + l.album_id }, l.album_title)),
+      el('div', { class: 'muted' }, l.album_artist),
+      l.status === 'pending' ? el('a', { class: 'badge', href: '/review', style: 'margin-left:0' }, 'waiting for review') : null)));
+  const facts = [
+    ['Format', LD.formatLabel(l)],
+    ['Roon zone', l.zone_name],
+    ['Started', l.source === 'roon' ? LD.fmtWhen(l.listened_at) : null],
+    ['Ended', l.ended_at ? LD.fmtWhen(l.ended_at) : null],
+    ['Played', l.played_seconds ? LD.fmtMinutes(l.played_seconds) + (l.tracks_played ? ' · ' + LD.plural(l.tracks_played, 'track') : '') : null],
+    ['Added', l.source === 'manual' ? 'by hand' : 'from Roon'],
+  ].filter(f => f[1]);
+  $('facts').replaceChildren(...facts.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
+  if (!dirty) fillForm();
+  $('tracks-sec').hidden = !l.tracks.length;
+  $('tracks').replaceChildren(...l.tracks.map((t, i) => el('li', {}, el('span', { class: 'n' }, i + 1), el('span', { class: 't' }, t.track),
+    el('span', { class: 'len muted' }, LD.fmtClock(t.played_seconds) + (t.length_seconds ? ' / ' + LD.fmtClock(t.length_seconds) : '')))));
+  $('others-sec').hidden = !l.other_listens.length;
+  $('others').replaceChildren(...l.other_listens.map(o => el('li', {}, el('a', { class: 'when', href: '/listen/' + o.id }, LD.fmtWhen(o.listened_at)),
+    el('span', { class: 'meta' }, ' · ' + LD.formatLabel(o)))));
+}
+
+function fillForm() {
+  $('notes').value = l.notes || '';
+  $('service').value = l.service || '';
+  $('manual-fields').hidden = l.source !== 'manual';
+  if (l.source === 'manual') {
+    const w = LD.parseWhen(l.listened_at);
+    const d = w.date, pad = n => String(n).padStart(2, '0');
+    $('date').value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    $('time').value = w.hasTime ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : '';
+    $('format').value = l.format;
+  }
+  dirty = false; $('save').disabled = true;
+}
+
+LD.api('/api/formats').then(fs => { $('format').replaceChildren(...fs.map(f => el('option', { value: f.id }, f.label))); if (l) $('format').value = l.format; }).catch(() => {});
+$('form').addEventListener('input', () => { dirty = true; $('save').disabled = false; $('msg').textContent = ''; });
+$('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const body = { notes: $('notes').value, service: $('service').value };
+  if (l.source === 'manual') {
+    body.format = $('format').value;
+    body.listened_at = $('time').value ? new Date(`${$('date').value}T${$('time').value}`).toISOString() : $('date').value;
+  }
+  $('save').disabled = true; $('msg').textContent = 'Saving…';
+  try {
+    await LD.api('/api/listens/' + l.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    dirty = false; $('msg').textContent = 'Saved.'; load();
+  } catch (err) { $('save').disabled = false; $('msg').textContent = 'Couldn’t save: ' + err.message; }
+});
+$('remove').onclick = async () => {
+  if ($('remove').textContent !== 'Confirm Remove') { $('remove').textContent = 'Confirm Remove'; return; }
+  await LD.api('/api/listens/' + l.id, { method: 'DELETE' });
+  location.href = '/album/' + l.album_id;
+};
+LD.on('changed', () => { if (!dirty) load(); });
+load();
+});
+</script>
+</body>
+</html>
