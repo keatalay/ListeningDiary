@@ -92,15 +92,51 @@ test('a single long track counts by minutes', () => {
   assert.equal(s.listens().length, 1);
 });
 
-test('session stays open until the gap passes', () => {
+test('a listen is queued for review as soon as it counts, and the session stays open until the gap passes', () => {
   const s = sim();
-  for (const tr of album('Open', 'O', 3)) s.play(tr, 240);
+  const tracks = album('Open', 'O', 5);
+  for (const tr of tracks.slice(0, 2)) s.play(tr, 240);
+  s.play(tracks[2], 20);
+  assert.equal(s.listens().length, 0, 'not yet: two tracks');
+  s.play(tracks[2], 20);
+  assert.equal(s.listens().length, 1, 'third track passed 30 s: queued');
+  const id = s.listens()[0].id;
+  assert.equal(s.tracker.current()[0].saved_status, 'pending');
+  s.play(tracks[2], 200); s.play(tracks[3], 240); s.play(tracks[4], 240);
   s.stop(5 * 60);
-  assert.equal(s.listens().length, 0);
   assert.equal(s.tracker.current().length, 1);
   s.stop(30 * 60);
-  assert.equal(s.listens().length, 1);
+  const l = s.listens();
+  assert.equal(l.length, 1);
+  assert.equal(l[0].id, id, 'same entry, extended');
+  assert.equal(l[0].tracks_played, 5);
+  assert.ok(Math.abs(l[0].played_seconds - 1200) <= 20, l[0].played_seconds);
   assert.equal(s.tracker.current().length, 0);
+});
+
+test('rejecting a queued listen while the album still plays keeps it out', () => {
+  const s = sim();
+  const tracks = album('Nope', 'N', 6);
+  for (const tr of tracks.slice(0, 4)) s.play(tr, 240);
+  const { rejectListens } = require('../src/db');
+  assert.equal(rejectListens(s.db, [s.listens()[0].id]), 1);
+  for (const tr of tracks.slice(4)) s.play(tr, 240);
+  s.stop(31 * 60);
+  assert.equal(s.listens().length, 0);
+});
+
+test('accepting a queued listen while it plays keeps it accepted as it grows', () => {
+  const s = sim();
+  const tracks = album('Yes', 'Y', 6);
+  for (const tr of tracks.slice(0, 4)) s.play(tr, 240);
+  const { acceptListens } = require('../src/db');
+  acceptListens(s.db, [s.listens()[0].id]);
+  for (const tr of tracks.slice(4)) s.play(tr, 240);
+  s.stop(31 * 60);
+  const l = listListens(s.db);
+  assert.equal(l.length, 1);
+  assert.equal(l[0].tracks_played, 6);
+  assert.equal(s.listens().length, 0);
 });
 
 test('flush on shutdown records qualifying sessions', () => {

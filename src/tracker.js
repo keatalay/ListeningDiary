@@ -101,6 +101,7 @@ class ListenTracker extends EventEmitter {
     const gapMs = this.opts.sessionGapMinutes * 60000;
     for (const [id, st] of this.zones) {
       this._accrue(st, now);
+      if (st.session && st.playing) this._queueEarly(st, now);
       if (st.session && !st.playing && now - st.lastPlayedAt >= gapMs) {
         this._endSession(st);
         this.emit('change');
@@ -157,6 +158,7 @@ class ListenTracker extends EventEmitter {
     st.playing = playing;
     if (playing) st.lastPlayedAt = now;
     if (st.track && info && info.seek != null) { st.seek = info.seek; st.seekAt = now; }
+    if (st.session) this._queueEarly(st, now);
   }
 
   // The album is starting over: its first track comes round again after a
@@ -238,8 +240,13 @@ class ListenTracker extends EventEmitter {
     const s = st.session;
     st.session = null;
     if (!s || s.tracks.length === 0) return null;
-    const prev = (s.saved && this.db.prepare('SELECT * FROM listens WHERE id = ?').get(s.saved)) || this._continuedListen(st, s, pickAlbumArtist(s.tracks));
-    if (!prev && !s.repeat) s.tracks = [...this._earlierTracks(st, s), ...s.tracks];
+    let prev = null;
+    if (s.saved) {
+      prev = this.db.prepare('SELECT * FROM listens WHERE id = ?').get(s.saved);
+      // Rejected or removed while it was still playing: don't bring it back.
+      if (!prev) { this.log(`[tracker] ${st.zone_name}: "${s.album}" was removed while playing; not recorded`); return null; }
+    } else prev = this._continuedListen(st, s, pickAlbumArtist(s.tracks));
+    if (!prev && !s.repeat && !s.folded) s.tracks = [...this._earlierTracks(st, s), ...s.tracks];
     const played = s.tracks.reduce((a, t) => a + t.played, 0);
     const counted = new Set(s.tracks.filter(t => t.played >= this.opts.minTrackSeconds).map(t => t.track)).size;
     const qualifies = counted >= this.opts.minTracks || played >= this.opts.minAlbumMinutes * 60;
@@ -286,15 +293,52 @@ class ListenTracker extends EventEmitter {
     return listenId;
   }
 
-  // "Add to diary now" from the Now Playing page: record what's playing in a
-  // zone as an accepted listen straight away. The rest of the session keeps
-  // extending that listen, so it is never counted twice.
+  // "Add to diary now" from the Now Playing page: put what's playing in a zone
+  // straight into the diary (accepting it if it's already waiting for review).
   saveNow(zoneId, now = new Date()) {
     const st = this.zones.get(zoneId);
     if (!st || !st.session) return null;
     this._accrue(st, now);
     const s = st.session;
-    if (s.saved && this.db.prepare('SELECT 1 FROM listens WHERE id = ?').get(s.saved)) return s.saved;
+    const row = s.saved && this.db.prepare('SELECT id, status FROM listens WHERE id = ?').get(s.saved);
+    if (row) {
+      if (row.status !== 'accepted') { this.db.prepare("UPDATE listens SET status = 'accepted' WHERE id = ?").run(row.id); this.emit('listen', { id: row.id }); this.emit('change'); }
+      return row.id;
+    }
+    const id = this._record(st, now, 'accepted');
+    this.log(`[tracker] ${st.zone_name}: "${s.album}" added to the diary from Now Playing`);
+    return id;
+  }
+
+  // As soon as a session is long enough to count, it goes into the review
+  // queue (or continues the listen it belongs to); the rest of the play-through
+  // keeps extending that entry.
+  _queueEarly(st, now) {
+    const s = st.session;
+    if (!s || s.saved) return;
+    const all = st.track ? [...s.tracks, st.track] : s.tracks;
+    if (!all.length) return;
+    const played = this._played(st);
+    const counted = new Set(all.filter(t => t.played >= this.opts.minTrackSeconds).map(t => t.track)).size;
+    if (counted < this.opts.minTracks && played < this.opts.minAlbumMinutes * 60) return;
+    const prev = this._continuedListen(st, { ...s, tracks: all }, pickAlbumArtist(all));
+    if (prev) { s.saved = prev.id; this.emit('change'); return; } // tracks get added to it when the session ends
+    const id = this._record(st, now, 'pending');
+    this.log(`[tracker] ${st.zone_name}: "${s.album}" added to the review queue`);
+    const ev = { id, album: s.album, zone_name: st.zone_name };
+    if (this.onPending) try { this.onPending(ev); } catch { /* ignore */ }
+    this.emit('pending', ev);
+  }
+
+  _played(st) {
+    return st.session.tracks.reduce((a, t) => a + t.played, 0) + (st.track ? st.track.played : 0);
+  }
+
+  // Write the session so far as a listen with this status and remember it on
+  // the session, so the end of the session extends it.
+  _record(st, now, status) {
+    const s = st.session;
+    if (!s.repeat && !s.folded) { s.tracks = [...this._earlierTracks(st, { ...s, tracks: st.track ? [...s.tracks, st.track] : s.tracks }), ...s.tracks]; s.folded = true; }
     const all = st.track ? [...s.tracks, st.track] : s.tracks;
     const played = all.reduce((a, t) => a + t.played, 0);
     const counted = new Set(all.filter(t => t.played >= this.opts.minTrackSeconds).map(t => t.track)).size;
@@ -303,7 +347,7 @@ class ListenTracker extends EventEmitter {
       artwork_url: s.image_key ? `/art/${encodeURIComponent(s.image_key)}` : null,
     });
     const id = insertListen(this.db, {
-      album_id: albumId, source: 'roon', format: 'roon', status: 'accepted',
+      album_id: albumId, source: 'roon', format: 'roon', status,
       listened_at: ((all[0] && all[0].started_at) || s.started_at).toISOString(), ended_at: now.toISOString(),
       zone_name: st.zone_name, tracks_played: counted, played_seconds: Math.round(played),
     });
@@ -312,7 +356,6 @@ class ListenTracker extends EventEmitter {
     // The track playing now is recorded when it ends; count only what's still to come.
     if (st.track) st.track.played_before_save = st.track.played;
     s.saved = id;
-    this.log(`[tracker] ${st.zone_name}: "${s.album}" added to the diary from Now Playing`);
     this.emit('listen', { id });
     this.emit('change');
     return id;
@@ -354,6 +397,7 @@ class ListenTracker extends EventEmitter {
         // Whether it's already long enough to land in the review queue when it ends.
         will_count: counted >= this.opts.minTracks || played >= this.opts.minAlbumMinutes * 60,
         saved_listen_id: st.session.saved || null,
+        saved_status: st.session.saved ? ((this.db.prepare('SELECT status FROM listens WHERE id = ?').get(st.session.saved) || {}).status || null) : null,
       };
     });
   }

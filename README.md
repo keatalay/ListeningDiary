@@ -103,6 +103,7 @@ Consecutive tracks from the same album in a zone form a session; it ends when a 
 from another album starts or after 30 minutes with nothing playing. A session is saved
 as a listen if it played **3 or more tracks** (each for at least 30 seconds) **or 15+ minutes**
 in total. Shuffled libraries, playlists and radio therefore don't create listens.
+A listen lands in To Review as soon as it qualifies, and keeps updating while the album plays.
 
 One play-through is one listen, even with long breaks: picking the album up again in the
 same zone within 6 hours (after dinner, after a restart) continues the same listen, and a

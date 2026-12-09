@@ -53,7 +53,7 @@ function renderNow(list) {
         el('div', { class: 'artist muted' }, p.album_artist),
         p.track ? el('div', { class: 'track' }, '♪ ', p.track) : null,
         p.track_length ? el('div', { class: 'progress' }, bar) : null),
-      el('div', { style: 'text-align:right;flex:none' }, timer, el('div', { class: 'meta' }, p.will_count ? 'counts as a listen' : 'listening')),
+      el('div', { style: 'text-align:right;flex:none' }, timer, el('div', { class: 'meta' }, p.saved_status === 'accepted' ? 'in your diary' : p.saved_listen_id ? 'in To Review' : 'listening')),
       el('span', { class: 'chev', 'aria-hidden': 'true' }, '›'));
   }));
   now.hidden = list.length === 0;

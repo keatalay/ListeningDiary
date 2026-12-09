@@ -54,10 +54,12 @@ function render(list) {
         p.track_length ? el('div', { class: 'progress' }, el('i', { id: 'bar' })) : null,
         p.track_length ? el('div', { class: 'times muted' }, el('span', { id: 'pos' }), el('span', {}, LD.fmtClock(p.track_length))) : null) : null,
       el('p', { class: 'session muted' }, 'Listening for ', el('span', { class: 'timer' + (p.playing ? '' : ' paused'), id: 'timer' }), ` · ${LD.plural(p.tracks, 'track')} so far`),
-      p.saved_listen_id
+      p.saved_listen_id && p.saved_status === 'accepted'
         ? el('p', {}, el('span', { class: 'badge', style: 'margin-left:0' }, '✓ In your diary'), ' ', el('a', { href: '/listen/' + p.saved_listen_id }, 'Add notes ›'))
         : el('p', {}, el('button', { class: 'btn', id: 'save', onclick: () => saveNow(p) }, 'Add to Diary Now'),
-            el('span', { class: 'meta', style: 'margin-left:12px' }, p.will_count ? 'Otherwise it goes to To Review when it ends.' : 'It isn’t long enough to be counted by itself yet.')),
+            el('span', { class: 'meta', style: 'margin-left:12px' }, p.saved_listen_id
+              ? el('span', {}, 'It’s waiting in ', el('a', { href: '/review' }, 'To Review'), '; this accepts it.')
+              : 'It isn’t long enough to be counted by itself yet.')),
       p.album_id ? el('p', {}, el('a', { href: '/album/' + p.album_id }, 'Your listens of this album ›')) : null)));
   tick();
   loadInfo(p);
