@@ -32,3 +32,4 @@ nav .count { display: inline-block; min-width: 1.4em; padding: 0 6px; margin-lef
 #now-list .timer { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--accent); display: inline-block; min-width: 3.2em; }
 #now-list .timer.paused { color: var(--muted); }
 nav .count[hidden] { display: none; }
+.repeat { margin-left: 8px; font-size: 0.8rem; font-weight: 700; color: var(--accent); }

@@ -84,26 +84,39 @@ async function loadDiary() {
     if (!days.has(key)) days.set(key, []);
     days.get(key).push({ ...l, w });
   }
+  // Several listens of the same album on one day show as one row with "×N".
+  for (const [key, items] of days) {
+    const byAlbum = new Map();
+    for (const l of items) {
+      if (!byAlbum.has(l.album_id)) byAlbum.set(l.album_id, { ...l, repeats: [] });
+      byAlbum.get(l.album_id).repeats.push(l);
+    }
+    days.set(key, [...byAlbum.values()]);
+  }
   root.replaceChildren(...[...days].map(([day, items]) => el('section', { class: 'day' },
     el('h2', {}, day),
     el('ul', { class: 'listens' }, ...items.map(l => {
       const art = l.artwork_url ? el('img', { src: l.artwork_url, alt: '', loading: 'lazy' }) : el('div', { class: 'noart' });
+      const n = l.repeats.length;
+      const times = l.repeats.filter(r => r.w.hasTime).map(r => fmtTime.format(r.w.date)).reverse();
       const meta = [
-        l.w.hasTime ? fmtTime.format(l.w.date) : null,
+        times.length ? times.join(', ') : null,
         FORMAT_LABEL[l.format] || l.format || (l.source === 'roon' ? 'Roon' : 'Manual'),
         l.service || null,
         l.zone_name || null,
-        l.tracks_played ? `${l.tracks_played} tracks` : null,
-        l.played_seconds ? `${Math.round(l.played_seconds / 60)} min` : null,
+        n === 1 && l.tracks_played ? `${l.tracks_played} tracks` : null,
+        n === 1 && l.played_seconds ? `${Math.round(l.played_seconds / 60)} min` : null,
       ].filter(Boolean).join(' · ');
       const del = el('button', { class: 'del', title: 'Remove this listen', 'aria-label': 'Remove this listen' }, '×');
-      del.onclick = async () => { if (confirm(`Remove this listen of ${l.album_title}?`)) { await fetch(`/api/listens/${l.id}`, { method: 'DELETE' }); loadDiary(); } };
+      // With repeats, × removes the most recent of them.
+      del.onclick = async () => { if (confirm(n > 1 ? `Remove the latest of ${n} listens of ${l.album_title} that day?` : `Remove this listen of ${l.album_title}?`)) { await fetch(`/api/listens/${l.id}`, { method: 'DELETE' }); loadDiary(); } };
       return el('li', {}, art,
         el('div', { class: 'info' },
-          el('div', { class: 'title' }, l.album_title, l.year ? el('span', { class: 'muted' }, ` (${l.year})`) : null),
+          el('div', { class: 'title' }, l.album_title, l.year ? el('span', { class: 'muted' }, ` (${l.year})`) : null,
+            n > 1 ? el('span', { class: 'repeat', title: `Listened ${n} times this day` }, `×${n}`) : null),
           el('div', { class: 'artist' }, l.album_artist),
           el('div', { class: 'meta muted' }, meta),
-          l.notes ? el('div', { class: 'notes' }, l.notes) : null),
+          ...l.repeats.filter(r => r.notes).map(r => el('div', { class: 'notes' }, r.notes))),
         del);
     })))));
 }

@@ -139,3 +139,43 @@ test('in-progress view reports playing time and whether it will count', () => {
   [cur] = s.tracker.current();
   assert.equal(cur.will_count, true);
 });
+
+test('a long album is one listen even when track artwork differs', () => {
+  const s = sim();
+  album('Long One', 'L', 8, 420).forEach((tr, i) => s.play({ ...tr, img: 'img-' + i }, 420));
+  s.stop(31 * 60);
+  const l = s.listens();
+  assert.equal(l.length, 1);
+  assert.equal(l[0].tracks_played, 8);
+});
+
+test('an app restart mid-album continues the same listen', () => {
+  const s = sim();
+  const tracks = album('Restarted', 'R', 8, 300);
+  tracks.slice(0, 4).forEach(tr => s.play(tr, 300));
+  s.tracker.flush(new Date('2026-12-09T18:20:00Z')); // app quits; first half is recorded
+  assert.equal(s.listens().length, 1);
+  tracks.slice(4).forEach(tr => s.play(tr, 300)); // new tracker state, same db
+  s.stop(31 * 60);
+  const l = s.listens();
+  assert.equal(l.length, 1);
+  assert.equal(l[0].tracks_played, 8);
+  assert.equal(l[0].played_seconds, 2400);
+});
+
+test('playing the album again from the start is a second listen', () => {
+  const s = sim();
+  const tracks = album('Twice', 'T', 4, 240);
+  tracks.forEach(tr => s.play(tr, 240));
+  tracks.forEach(tr => s.play(tr, 240));
+  s.stop(31 * 60);
+  assert.equal(s.listens().length, 2);
+});
+
+test('replaying one favourite track mid-album stays one listen', () => {
+  const s = sim();
+  const tracks = album('Fave', 'F', 5, 240);
+  [0, 1, 2, 1, 3, 4].forEach(i => s.play(tracks[i], 240));
+  s.stop(31 * 60);
+  assert.equal(s.listens().length, 1);
+});

@@ -70,6 +70,8 @@ function statusLines() {
     lines.push(`Using ${remote.name}`);
   } else if (!diary) {
     return ['Starting…'];
+  } else {
+    lines.push('Diary kept on this Mac');
   }
   const st = status.roon;
   if (!st) lines.push('Roon tracking is off');
@@ -366,6 +368,22 @@ async function start() {
   else await startServer(settings);
 
   refreshMenu();
+
+  // This Mac runs its own diary but has nothing in it, while another Mac on the
+  // network has one (typically: the app was installed here before that Mac was
+  // set up, or before v0.3). Offer once to use that one instead.
+  if (mode === 'server' && diary && !readSettings().remoteOffered) {
+    const empty = diary.db.prepare('SELECT COUNT(*) AS n FROM listens').get().n === 0;
+    if (empty) {
+      const found = await discovery().browse({ timeoutMs: 3000 });
+      if (found.length) {
+        writeSettings({ ...readSettings(), remoteOffered: true });
+        const pick = await chooseDiary({ found, intro: `This Mac's diary is empty, but ${found.length === 1 ? found[0].name : 'Listening Diary on another Mac'} is on your network. Use it here?` });
+        if (pick && pick !== 'here') return relaunchWith({ mode: 'client', remote: pick });
+      }
+    }
+  }
+
   if (firstRun && url) openWindow('/');
 
   // Keep the status lines fresh while the app runs (server mode; client mode polls itself).
