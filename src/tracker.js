@@ -12,10 +12,14 @@
 //   of total playing time. So shuffled libraries and playlists, which rarely
 //   play several tracks from one album in a row, don't produce listens, while
 //   a long single-track classical work still does.
-// - One play-through is one listen: a session that continues an album in the
-//   same zone within SESSION_GAP_MINUTES of the last listen of it (e.g. after
-//   the app restarted) is merged into that listen. Starting the album over
-//   from its first track after playing at least MIN_TRACKS is a new listen.
+// - One play-through is one listen. A session that picks an album up again in
+//   the same zone within CONTINUE_HOURS (an app restart, a long pause for
+//   dinner) is merged into the listen it continues, and tracks played before
+//   a break that were too few to count on their own are folded in too.
+//   Starting the album over from its first track after a full listen's worth
+//   of tracks (MIN_TRACKS) is a new listen.
+// - Grouping or ungrouping zones in Roon replaces the zone; a session moves to
+//   the new zone when the same album carries on there.
 const { upsertAlbum, insertListen, normalize, matchKey } = require('./db');
 
 const DEFAULTS = {
@@ -23,6 +27,7 @@ const DEFAULTS = {
   minTrackSeconds: num(process.env.MIN_TRACK_SECONDS, 30),
   minAlbumMinutes: num(process.env.MIN_ALBUM_MINUTES, 15),
   sessionGapMinutes: num(process.env.SESSION_GAP_MINUTES, 30),
+  continueHours: num(process.env.CONTINUE_HOURS, 6),
 };
 
 function num(v, d) { const n = Number(v); return v === undefined || v === '' || Number.isNaN(n) ? d : n; }
@@ -69,15 +74,13 @@ class ListenTracker {
 
   // zones: array of Roon zone objects (full current list). now: Date.
   update(zones, now = new Date()) {
-    const seen = new Set();
-    for (const z of zones) {
-      seen.add(z.zone_id);
-      this._updateZone(z, now);
-    }
-    // Zones that disappeared are treated as stopped.
+    const seen = new Set(zones.map(z => z.zone_id));
+    // Zones that disappeared are treated as stopped (first, so a session can
+    // move from a zone that was just grouped into another).
     for (const [id, st] of this.zones) {
-      if (!seen.has(id)) { this._accrue(st, now); st.playing = false; }
+      if (!seen.has(id)) { this._accrue(st, now); st.playing = false; st.gone = true; }
     }
+    for (const z of zones) this._updateZone(z, now);
     this.tick(now);
   }
 
@@ -106,6 +109,7 @@ class ListenTracker {
       this.zones.set(zone.zone_id, st);
     }
     st.zone_name = zone.display_name || st.zone_name;
+    st.gone = false;
     return st;
   }
 
@@ -131,7 +135,8 @@ class ListenTracker {
       let repeat = false;
       if (st.session && st.session.identity !== albumIdentity(info)) this._endSession(st);
       else if (st.session && this._isRestart(st.session, info)) { this._endSession(st); repeat = true; }
-      if (!st.session) st.session = { identity: albumIdentity(info), album: info.album, image_key: info.image_key, started_at: now, tracks: [], repeat };
+      if (!st.session) st.session = this._adoptSession(st, info) ||
+        { identity: albumIdentity(info), album: info.album, image_key: info.image_key, started_at: now, tracks: [], repeat };
       st.track = { ...info, played: 0, started_at: now };
     } else if (!info && st.track) {
       this._endTrack(st, now);
@@ -148,16 +153,57 @@ class ListenTracker {
     return counted >= this.opts.minTracks;
   }
 
+  // A zone that just disappeared (grouped or ungrouped in Roon) with this
+  // album in progress: carry its session over to the new zone.
+  _adoptSession(st, info) {
+    for (const [id, other] of this.zones) {
+      if (other === st || !other.gone || !other.session || other.session.identity !== albumIdentity(info)) continue;
+      if (other.track) this._endTrack(other, other.lastAt);
+      const s = other.session;
+      other.session = null;
+      this.zones.delete(id);
+      this.log(`[tracker] "${s.album}" moved from ${other.zone_name} to ${st.zone_name}`);
+      return s;
+    }
+    return null;
+  }
+
+  // Whether `tracks` begin the album again after a full listen in `before`.
+  _startsOver(before, tracks) {
+    if (!before.length || !tracks.length || before[0].track !== tracks[0].track) return false;
+    const counted = new Set(before.filter(t => t.played_seconds >= this.opts.minTrackSeconds).map(t => t.track)).size;
+    return counted >= this.opts.minTracks;
+  }
+
+  _since(s) { return new Date(s.started_at.getTime() - this.opts.continueHours * 3600000).toISOString(); }
+
   // The Roon listen this session continues, if any: same album, same zone,
-  // ended no longer than the session gap before this session started.
+  // ended within CONTINUE_HOURS before this session started, and this session
+  // doesn't start the album over.
   _continuedListen(st, s, artist) {
     if (s.repeat) return null;
     const album = this.db.prepare('SELECT id FROM albums WHERE match_key = ? OR (roon_key IS NOT NULL AND roon_key = ?)')
       .get(matchKey(artist, s.album), s.image_key || '');
     if (!album) return null;
-    const since = new Date(s.started_at.getTime() - this.opts.sessionGapMinutes * 60000).toISOString();
-    return this.db.prepare(`SELECT * FROM listens WHERE album_id = ? AND source = 'roon' AND zone_name IS ? AND ended_at >= ?
-      ORDER BY ended_at DESC LIMIT 1`).get(album.id, st.zone_name, since) || null;
+    const prev = this.db.prepare(`SELECT * FROM listens WHERE album_id = ? AND source = 'roon' AND zone_name IS ? AND ended_at >= ?
+      ORDER BY ended_at DESC LIMIT 1`).get(album.id, st.zone_name, this._since(s));
+    if (!prev) return null;
+    const before = this.db.prepare('SELECT track, played_seconds FROM track_plays WHERE listen_id = ? ORDER BY started_at, id').all(prev.id);
+    return this._startsOver(before, s.tracks) ? null : prev;
+  }
+
+  // Tracks of this album played in this zone shortly before the session, too
+  // few to count by themselves (e.g. two tracks, then a long break).
+  _earlierTracks(st, s) {
+    const rows = this.db.prepare(`SELECT id AS row_id, track, artist, album, played_seconds, started_at, ended_at FROM track_plays
+      WHERE listen_id IS NULL AND zone_name IS ? AND ended_at >= ? AND started_at < ? ORDER BY started_at, id`)
+      .all(st.zone_name, this._since(s), s.tracks[0].started_at.toISOString());
+    // Only the run of this album right before the session.
+    let i = rows.length;
+    while (i > 0 && normalize(rows[i - 1].album) === s.identity) i--;
+    const run = rows.slice(i);
+    if (this._startsOver(run, s.tracks) || (run.length && run[0].track === s.tracks[0].track)) return [];
+    return run.map(r => ({ ...r, played: r.played_seconds, started_at: new Date(r.started_at), ended_at: new Date(r.ended_at) }));
   }
 
   _endTrack(st, now) {
@@ -178,6 +224,8 @@ class ListenTracker {
     const s = st.session;
     st.session = null;
     if (!s || s.tracks.length === 0) return null;
+    const prev = this._continuedListen(st, s, pickAlbumArtist(s.tracks));
+    if (!prev && !s.repeat) s.tracks = [...this._earlierTracks(st, s), ...s.tracks];
     const played = s.tracks.reduce((a, t) => a + t.played, 0);
     const counted = new Set(s.tracks.filter(t => t.played >= this.opts.minTrackSeconds).map(t => t.track)).size;
     const qualifies = counted >= this.opts.minTracks || played >= this.opts.minAlbumMinutes * 60;
@@ -186,8 +234,7 @@ class ListenTracker {
     const endedAt = (last.ended_at || st.lastPlayedAt || new Date()).toISOString();
     const link = this.db.prepare('UPDATE track_plays SET listen_id = ? WHERE id = ?');
 
-    // Same play-through as a listen just recorded (e.g. the app restarted mid-album): extend it.
-    const prev = this._continuedListen(st, s, pickAlbumArtist(s.tracks));
+    // Same play-through as a listen already recorded (an app restart, a long pause): extend it.
     if (prev) {
       const names = new Set(this.db.prepare('SELECT DISTINCT track FROM track_plays WHERE listen_id = ? AND played_seconds >= ?')
         .all(prev.id, this.opts.minTrackSeconds).map(r => r.track));
