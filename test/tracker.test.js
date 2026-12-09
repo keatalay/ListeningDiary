@@ -24,7 +24,7 @@ function sim(opts = {}) {
     },
     pause(track, seconds) { tracker.update([zone('paused', track)], t); advance(seconds); tracker.tick(t); },
     stop(seconds) { tracker.update([zone('stopped', null)], t); advance(seconds); tracker.tick(t); },
-    listens: () => listListens(db),
+    listens: () => listListens(db, { status: 'pending' }),
     trackPlays: () => db.prepare('SELECT * FROM track_plays ORDER BY id').all(),
   };
 }

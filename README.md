@@ -19,7 +19,12 @@ add listens by hand for vinyl, CDs, tapes and anything played outside Roon.
 A record icon appears in the menu bar. From there: **Open Diary** and **Add a Listen…** open
 the diary in its own window, **Start at Login** (on by default), and **Advanced** for the data
 folder, log and settings. While the window is open the app also shows in the Dock and Cmd-Tab;
-closing the window leaves it running in the menu bar. Shortcuts: ⌘1 diary, ⌘2 / ⌘N add a listen.
+closing the window leaves it running in the menu bar. Shortcuts: ⌘1 diary, ⌘2 to review, ⌘3 / ⌘N add a listen.
+
+**Review queue.** Roon can't tell which household member is listening, so albums detected in
+Roon don't go straight into the diary. They wait under **To review** (the number next to the
+menu bar icon, plus a notification). **Accept** puts a listen in the diary; **Reject** deletes it.
+Listens you add by hand skip the queue.
 
 Other devices on your network can still open the diary in a browser at `http://<mac-name>.local:8080`.
 

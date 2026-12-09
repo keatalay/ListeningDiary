@@ -4,7 +4,7 @@
 // The server also stays reachable from other devices' browsers on the network.
 const fs = require('fs');
 const path = require('path');
-const { app, Tray, Menu, shell, dialog, nativeImage, BrowserWindow, screen, nativeTheme } = require('electron');
+const { app, Tray, Menu, shell, dialog, nativeImage, BrowserWindow, screen, nativeTheme, Notification } = require('electron');
 
 if (!app.requestSingleInstanceLock()) { app.quit(); return; }
 
@@ -48,12 +48,17 @@ function statusLines() {
 
 let menuOpen = false;
 
+function pending() {
+  try { return diary ? require('../src/db').countPending(diary.db) : 0; } catch { return 0; }
+}
+
 function buildMenu() {
   const settings = readSettings();
   const openAtLogin = app.getLoginItemSettings().openAtLogin;
   const menu = Menu.buildFromTemplate([
     ...statusLines().map(label => ({ label: label.length > 70 ? label.slice(0, 69) + '…' : label, enabled: false })),
     { type: 'separator' },
+    ...(pending() > 0 ? [{ label: `Review ${pending()} Listen${pending() === 1 ? '' : 's'}…`, click: () => openWindow('/review') }] : []),
     { label: 'Open Diary', enabled: !!url, click: () => openWindow('/') },
     { label: 'Add a Listen…', enabled: !!url, click: () => openWindow('/add') },
     { type: 'separator' },
@@ -75,8 +80,14 @@ function buildMenu() {
   return menu;
 }
 
-// Don't swap the menu out while it's open.
-function refreshMenu() { if (tray && !menuOpen) tray.setContextMenu(buildMenu()); }
+// Don't swap the menu out while it's open. The number next to the icon is the review queue.
+function refreshMenu() {
+  if (!tray) return;
+  const n = pending();
+  tray.setTitle(n > 0 ? String(n) : '');
+  tray.setToolTip(n > 0 ? `Listening Diary: ${n} to review` : 'Listening Diary');
+  if (!menuOpen) tray.setContextMenu(buildMenu());
+}
 
 // ---- App window -----------------------------------------------------------
 
@@ -155,7 +166,8 @@ function buildAppMenu() {
     { role: 'editMenu' },
     { label: 'View', submenu: [
       { label: 'Diary', accelerator: 'CmdOrCtrl+1', click: nav('/') },
-      { label: 'Add a Listen', accelerator: 'CmdOrCtrl+2', click: nav('/add') },
+      { label: 'To Review', accelerator: 'CmdOrCtrl+2', click: nav('/review') },
+      { label: 'Add a Listen', accelerator: 'CmdOrCtrl+3', click: nav('/add') },
       { type: 'separator' },
       { role: 'reload' }, { type: 'separator' },
       { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' },
@@ -199,6 +211,16 @@ async function start() {
       log,
     });
     url = `http://localhost:${diary.port}`;
+    // A Roon listen just landed in the review queue: update the count and notify.
+    diary.tracker.onPending = ({ album, zone_name }) => {
+      refreshMenu();
+      if (Notification.isSupported()) {
+        const n = new Notification({ title: 'Listen to review', body: `${album}${zone_name ? ` · ${zone_name}` : ''}`, silent: true });
+        n.on('click', () => openWindow('/review'));
+        n.show();
+      }
+      if (win && !win.isDestroyed() && win.webContents.getURL().endsWith('/review')) win.webContents.reload();
+    };
   } catch (e) {
     log('[app] failed to start', e);
     const msg = e.code === 'EADDRINUSE'

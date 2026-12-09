@@ -167,14 +167,15 @@ class ListenTracker {
       artwork_url: s.image_key ? `/art/${encodeURIComponent(s.image_key)}` : null,
     });
     const listenId = insertListen(this.db, {
-      album_id: albumId, source: 'roon', format: 'roon',
+      album_id: albumId, source: 'roon', format: 'roon', status: 'pending', // waits for review
       listened_at: first.started_at.toISOString(),
       ended_at: (last.ended_at || st.lastPlayedAt || new Date()).toISOString(),
       zone_name: st.zone_name, tracks_played: counted, played_seconds: Math.round(played),
     });
     const link = this.db.prepare('UPDATE track_plays SET listen_id = ? WHERE id = ?');
     for (const t of s.tracks) if (t.row_id) link.run(listenId, t.row_id);
-    this.log(`[tracker] ${st.zone_name}: recorded listen of "${s.album}" (${counted} tracks, ${Math.round(played / 60)} min)`);
+    this.log(`[tracker] ${st.zone_name}: "${s.album}" added to the review queue (${counted} tracks, ${Math.round(played / 60)} min)`);
+    if (this.onPending) try { this.onPending({ id: listenId, album: s.album, zone_name: st.zone_name }); } catch { /* ignore */ }
     return listenId;
   }
 

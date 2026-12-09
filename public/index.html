@@ -9,7 +9,7 @@
 <body>
 <header>
   <h1>Listening Diary</h1>
-  <nav><a href="/" aria-current="page">Diary</a> <a href="/add">Add a listen</a></nav>
+  <nav><a href="/" aria-current="page">Diary</a> <a href="/review">To review <span class="count" id="nav-count" hidden></span></a> <a href="/add">Add a listen</a></nav>
   <p id="status" class="muted">Checking Roon connection…</p>
 </header>
 <main>
@@ -43,6 +43,8 @@ async function loadStatus() {
   if (!s.roon) st.textContent = 'Roon tracking is turned off.';
   else if (s.roon.paired) st.textContent = `Connected to Roon Core "${s.roon.core_name}".`;
   else st.textContent = 'Not connected to Roon yet. Enable "Listening Diary" in Roon > Settings > Extensions. If it isn’t listed there, set your Core’s address under the menu bar icon > Advanced > Edit Settings.';
+  const c = document.getElementById('nav-count');
+  c.textContent = s.pending_review; c.hidden = !s.pending_review;
   const now = document.getElementById('now'), list = document.getElementById('now-list');
   list.replaceChildren(...s.in_progress.map(p => el('li', {}, `${p.album} · ${p.zone_name} · ${p.tracks} track${p.tracks === 1 ? '' : 's'}${p.playing ? '' : ' (paused)'}`)));
   now.hidden = s.in_progress.length === 0;
@@ -51,7 +53,7 @@ async function loadStatus() {
 async function loadDiary() {
   const listens = await fetch('/api/listens?limit=500').then(r => r.json());
   const root = document.getElementById('diary');
-  if (!listens.length) { root.replaceChildren(el('p', { class: 'muted' }, 'No listens yet. Play an album in Roon, or add one by hand.')); return; }
+  if (!listens.length) { root.replaceChildren(el('p', { class: 'muted' }, 'No listens yet. Albums you play in Roon appear under “To review” first; you can also add one by hand.')); return; }
   const days = new Map();
   for (const l of listens) {
     const w = parseWhen(l.listened_at);

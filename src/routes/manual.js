@@ -61,7 +61,7 @@ function createRouter(deps = {}) {
       const where = words.map(() => 'a.match_key LIKE ?').join(' AND ') || '1=0';
       const local = db.prepare(`
         SELECT a.*, COUNT(l.id) AS listen_count, MAX(l.listened_at) AS last_listened_at
-        FROM albums a LEFT JOIN listens l ON l.album_id = a.id
+        FROM albums a LEFT JOIN listens l ON l.album_id = a.id AND l.status = 'accepted'
         WHERE ${where} GROUP BY a.id
         ORDER BY listen_count DESC, a.artist, a.title LIMIT 10`).all(...words.map(w => `%${w}%`))
         .map(a => ({ ...a, origin: 'library' }));

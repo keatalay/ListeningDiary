@@ -2,7 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const express = require('express');
-const { listListens } = require('./db');
+const { listListens, countPending, acceptListens, rejectListens } = require('./db');
 
 // ctx: { db, tracker, roon } — roon may be null (e.g. in tests or ROON_DISABLED=1)
 function createServer(ctx) {
@@ -10,6 +10,8 @@ function createServer(ctx) {
   app.use(express.json());
   app.locals.ctx = ctx;
   app.locals.db = ctx.db;
+
+  app.get('/review', (req, res) => res.sendFile(path.join(__dirname, '..', 'public', 'review.html')));
 
   app.get('/api/listens', (req, res) => {
     const limit = Math.min(Number(req.query.limit) || 200, 1000);
@@ -22,8 +24,25 @@ function createServer(ctx) {
     res.status(r.changes ? 204 : 404).end();
   });
 
+  // Review queue: Roon listens wait here until accepted (-> diary) or rejected (-> deleted).
+  app.get('/api/review', (req, res) => {
+    res.json(listListens(ctx.db, { status: 'pending', limit: 1000 }));
+  });
+  const ids = req => (Array.isArray(req.body && req.body.ids) ? req.body.ids.map(Number).filter(Number.isInteger) : null);
+  app.post('/api/review/accept', (req, res) => {
+    const list = ids(req);
+    if (!list && !(req.body && req.body.all === true)) return res.status(400).json({ error: 'send {ids: [...]} or {all: true}' });
+    res.json({ accepted: acceptListens(ctx.db, list), pending: countPending(ctx.db) });
+  });
+  app.post('/api/review/reject', (req, res) => {
+    const list = ids(req);
+    if (!list && !(req.body && req.body.all === true)) return res.status(400).json({ error: 'send {ids: [...]} or {all: true}' });
+    res.json({ rejected: rejectListens(ctx.db, list), pending: countPending(ctx.db) });
+  });
+
   app.get('/api/status', (req, res) => {
     res.json({
+      pending_review: countPending(ctx.db),
       roon: ctx.roon ? { paired: ctx.roon.state.paired, core_name: ctx.roon.state.core_name } : null,
       in_progress: ctx.tracker ? ctx.tracker.current() : [],
       thresholds: ctx.tracker ? ctx.tracker.opts : null,

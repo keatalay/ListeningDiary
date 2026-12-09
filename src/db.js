@@ -137,11 +137,38 @@ function insertListen(db, l) {
   return db.prepare(sql).run(row).lastInsertRowid;
 }
 
-function listListens(db, { limit = 200, before = null } = {}) {
+function listListens(db, { limit = 200, before = null, status = 'accepted' } = {}) {
   return db.prepare(`SELECT l.*, a.title AS album_title, a.artist AS album_artist, a.year, a.artwork_url
     FROM listens l JOIN albums a ON a.id = l.album_id
-    WHERE (? IS NULL OR l.listened_at < ?)
-    ORDER BY l.listened_at DESC LIMIT ?`).all(before, before, limit);
+    WHERE l.status = ? AND (? IS NULL OR l.listened_at < ?)
+    ORDER BY l.listened_at DESC LIMIT ?`).all(status, before, before, limit);
 }
 
-module.exports = { openDb, upsertAlbum, insertListen, listListens, normalize, matchKey };
+// ---- Review queue: Roon listens are 'pending' until accepted ----------------
+
+function countPending(db) {
+  return db.prepare("SELECT COUNT(*) AS n FROM listens WHERE status = 'pending'").get().n;
+}
+
+// Accept pending listens (ids array, or all when ids is null). Returns how many changed.
+function acceptListens(db, ids = null) {
+  if (ids === null) return db.prepare("UPDATE listens SET status = 'accepted' WHERE status = 'pending'").run().changes;
+  const stmt = db.prepare("UPDATE listens SET status = 'accepted' WHERE id = ? AND status = 'pending'");
+  return db.transaction(() => ids.reduce((n, id) => n + stmt.run(id).changes, 0))();
+}
+
+// Reject pending listens: delete them, and any album left with no listens at all.
+function rejectListens(db, ids = null) {
+  return db.transaction(() => {
+    const rows = ids === null
+      ? db.prepare("SELECT id, album_id FROM listens WHERE status = 'pending'").all()
+      : ids.map(id => db.prepare("SELECT id, album_id FROM listens WHERE id = ? AND status = 'pending'").get(id)).filter(Boolean);
+    const del = db.prepare('DELETE FROM listens WHERE id = ?');
+    for (const r of rows) del.run(r.id);
+    const orphan = db.prepare('DELETE FROM albums WHERE id = ? AND NOT EXISTS (SELECT 1 FROM listens WHERE album_id = ?)');
+    for (const albumId of new Set(rows.map(r => r.album_id))) orphan.run(albumId, albumId);
+    return rows.length;
+  })();
+}
+
+module.exports = { openDb, upsertAlbum, insertListen, listListens, countPending, acceptListens, rejectListens, normalize, matchKey };
