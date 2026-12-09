@@ -1,6 +1,6 @@
 {
   "name": "listeningdiary",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "private": true,
   "description": "Self-hosted listening diary that records albums played in Roon, plus manual listens",
   "main": "electron/main.js",
@@ -41,6 +41,7 @@
       "src/**",
       "public/**",
       "package.json",
+      "build/discogs.json",
       "!node_modules/better-sqlite3/build/**",
       "!node_modules/better-sqlite3/deps/**",
       "!node_modules/better-sqlite3/src/**",

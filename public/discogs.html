@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Discogs · Listening Diary</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/common.js" defer></script>
+</head>
+<body>
+<header id="top"></header>
+<main>
+  <h1 style="margin-top:24px">Discogs</h1>
+  <p class="muted lede">Listening Diary uses Discogs to find albums and their pressings when you add a listen. Connect your Discogs account to add records to your collection or wantlist from an album or listen page.</p>
+  <div id="state" style="margin-top:24px"><p class="muted">Checking…</p></div>
+</main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+const { el } = LD;
+const $ = id => document.getElementById(id);
+async function load() {
+  const st = await LD.api('/api/discogs/status');
+  if (!st.configured) { $('state').replaceChildren(el('p', {}, 'This copy of Listening Diary was built without a Discogs key, so Discogs isn’t available. Album search uses MusicBrainz instead.')); return; }
+  if (st.account) {
+    const out = el('button', { class: 'btn secondary', type: 'button' }, 'Disconnect');
+    out.onclick = async () => { await LD.api('/api/discogs/disconnect', { method: 'POST' }); load(); };
+    $('state').replaceChildren(el('p', {}, '✓ Connected as ', el('a', { href: 'https://www.discogs.com/user/' + encodeURIComponent(st.account.username), target: '_blank', rel: 'noopener' }, st.account.username), '.'), out);
+    return;
+  }
+  const go = el('button', { class: 'btn', type: 'button' }, 'Connect Discogs');
+  const note = el('p', { class: 'meta' });
+  go.onclick = async () => {
+    go.disabled = true;
+    try {
+      const { url } = await LD.api('/api/discogs/connect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ origin: location.origin }) });
+      window.open(url, '_blank');
+      note.textContent = 'Approve Listening Diary on Discogs in your browser. This page updates when you’re done.';
+    } catch (e) { note.textContent = 'Couldn’t start: ' + e.message; }
+    go.disabled = false;
+  };
+  $('state').replaceChildren(go, note);
+}
+LD.on('changed', load);
+load();
+});
+</script>
+</body>
+</html>

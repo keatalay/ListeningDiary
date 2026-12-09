@@ -182,3 +182,88 @@
     return el('div', { class: 'mb' }, ...out);
   };
 })();
+
+// ---- Discogs ------------------------------------------------------------------------
+(function () {
+  const LD = window.LD, el = LD.el;
+  let statusP = null;
+  LD.discogs = () => (statusP = statusP || LD.api('/api/discogs/status').catch(() => ({ configured: false, account: null })));
+  LD.on('changed', () => { statusP = null; });
+  const PHYSICAL = new Set(['vinyl', 'cd', 'cassette']);
+  LD.pressingFormats = PHYSICAL;
+
+  // A list of an album's pressings to pick from. opts: { masterId, format,
+  // selectedId, onChange(version|null) }. Returns { setFormat(f), selected() }.
+  LD.pressingPicker = function (root, opts) {
+    let lastTotal = null;
+    let format = opts.format || null, page = 1, pages = 1, items = [], selected = opts.selectedId ? { discogs_release_id: opts.selectedId } : null, allFormats = false, gen = 0;
+    const filter = el('input', { type: 'search', placeholder: 'Filter by label, catalog number, country or year', 'aria-label': 'Filter pressings' });
+    const list = el('ul', { class: 'pressings', role: 'listbox' });
+    const foot = el('div', { class: 'meta pressing-foot' });
+    const fmtToggle = el('button', { type: 'button', class: 'linkbtn' });
+    root.replaceChildren(el('div', { class: 'pressing-tools' }, filter, fmtToggle), list, foot);
+
+    async function load(reset) {
+      const my = ++gen;
+      if (reset) { page = 1; items = []; list.replaceChildren(el('li', { class: 'muted' }, 'Loading pressings from Discogs…')); }
+      const f = allFormats ? '' : (format || '');
+      try {
+        const r = await LD.api(`/api/discogs/masters/${opts.masterId}/versions?page=${page}${f ? '&format=' + f : ''}`);
+        if (my !== gen) return;
+        items = items.concat(r.versions); pages = r.pages; render(r.total);
+      } catch (e) { if (my === gen) list.replaceChildren(el('li', { class: 'muted' }, 'Couldn’t load pressings: ' + e.message)); }
+    }
+    function render(total) {
+      const q = filter.value.trim().toLowerCase();
+      const shown = q ? items.filter(v => v.summary.toLowerCase().includes(q) || (v.title || '').toLowerCase().includes(q)) : items;
+      const pick = v => { selected = v; render(total); opts.onChange && opts.onChange(v); };
+      list.replaceChildren(
+        el('li', { role: 'option', 'aria-selected': !selected ? 'true' : 'false', onclick: () => pick(null) }, el('span', { class: 'radio' }), el('div', { class: 'info' }, 'Not sure / any pressing')),
+        ...shown.map(v => el('li', { role: 'option', 'aria-selected': selected && selected.discogs_release_id === v.discogs_release_id ? 'true' : 'false', onclick: () => pick(v) },
+          el('span', { class: 'radio' }),
+          LD.cover(v.thumb, 80, 'art'),
+          el('div', { class: 'info' }, el('div', {}, v.summary || v.title), v.title ? el('div', { class: 'meta' }, v.title) : null),
+          el('a', { href: v.discogs_url, target: '_blank', rel: 'noopener', class: 'meta', onclick: e => e.stopPropagation(), title: 'Open on Discogs' }, 'Discogs ↗'))),
+        !shown.length && items.length ? el('li', { class: 'muted' }, 'No pressings match.') : null,
+        !items.length ? el('li', { class: 'muted' }, allFormats || !format ? 'Discogs lists no pressings.' : `No ${LD.FORMAT_LABEL[format] || format} pressings on Discogs.`) : null);
+      if (total != null) lastTotal = total;
+      foot.replaceChildren(...[
+        lastTotal != null ? `${LD.plural(lastTotal, 'pressing')}${allFormats || !format ? '' : ' on ' + (LD.FORMAT_LABEL[format] || format)}` : '',
+        page < pages ? el('button', { type: 'button', class: 'linkbtn', style: 'margin-left:12px', onclick: () => { page++; load(false); } }, 'Load more') : null,
+      ].filter(Boolean));
+      fmtToggle.textContent = allFormats ? 'Only this format' : 'All formats';
+      fmtToggle.hidden = !format;
+    }
+    filter.addEventListener('input', () => render(null));
+    fmtToggle.onclick = () => { allFormats = !allFormats; load(true); };
+    load(true);
+    return {
+      setFormat(f) { if (f !== format) { format = f; load(true); } },
+      selected: () => selected,
+    };
+  };
+
+  // "View on Discogs", and collection/wantlist buttons for a release.
+  LD.discogsActions = async function (root, { releaseId, discogsUrl }) {
+    const st = await LD.discogs();
+    if (!st.configured) { root.replaceChildren(); return; }
+    const kids = [];
+    if (discogsUrl) kids.push(el('a', { class: 'btn secondary small', href: discogsUrl, target: '_blank', rel: 'noopener' }, 'View on Discogs ↗'));
+    if (releaseId && st.account) {
+      const col = el('button', { class: 'btn secondary small', type: 'button' }, 'Add to Collection');
+      const want = el('button', { class: 'btn secondary small', type: 'button' }, 'Add to Wantlist');
+      const act = (b, url, done) => async () => {
+        b.disabled = true;
+        try { await LD.api(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ release_id: releaseId }) }); b.textContent = done; }
+        catch (e) { b.disabled = false; alert('Discogs: ' + e.message); }
+      };
+      col.onclick = act(col, '/api/discogs/collection', '✓ In Collection');
+      want.onclick = act(want, '/api/discogs/wantlist', '✓ In Wantlist');
+      kids.push(col, want);
+      LD.api('/api/discogs/collection/' + releaseId).then(s => { if (s && s.in_collection) { col.textContent = '✓ In Collection'; col.disabled = true; } }).catch(() => {});
+    } else if (releaseId && !st.account) {
+      kids.push(el('a', { class: 'meta', href: '/discogs' }, 'Connect Discogs to add it to your collection'));
+    }
+    root.replaceChildren(...kids);
+  };
+})();

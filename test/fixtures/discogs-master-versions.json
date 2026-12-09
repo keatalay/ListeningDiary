@@ -1,0 +1,191 @@
+{
+ "pagination": {
+  "page": 1,
+  "pages": 1,
+  "per_page": 100,
+  "items": 4,
+  "urls": {}
+ },
+ "filters": {
+  "applied": {
+   "format": [
+    "8-Track Cartridge"
+   ]
+  },
+  "available": {
+   "label": {
+    "Atlantic": 4,
+    "Atlantic Recording Corporation": 2,
+    "Columbia House": 2,
+    "Rca Music Service": 1,
+    "Warner Communications": 1
+   },
+   "country": {
+    "US": 4
+   },
+   "released": {
+    "1981": 4
+   }
+  }
+ },
+ "filter_facets": [
+  {
+   "title": "Label",
+   "id": "label",
+   "values": [
+    {
+     "title": "Atlantic",
+     "value": "Atlantic",
+     "count": 4
+    },
+    {
+     "title": "Atlantic Recording Corporation",
+     "value": "Atlantic+Recording+Corporation",
+     "count": 2
+    },
+    {
+     "title": "Columbia House",
+     "value": "Columbia+House",
+     "count": 2
+    },
+    {
+     "title": "Rca Music Service",
+     "value": "Rca+Music+Service",
+     "count": 1
+    },
+    {
+     "title": "Warner Communications",
+     "value": "Warner+Communications",
+     "count": 1
+    }
+   ],
+   "allows_multiple_values": true
+  },
+  {
+   "title": "Country",
+   "id": "country",
+   "values": [
+    {
+     "title": "US",
+     "value": "US",
+     "count": 4
+    }
+   ],
+   "allows_multiple_values": true
+  },
+  {
+   "title": "Released",
+   "id": "released",
+   "values": [
+    {
+     "title": "1981",
+     "value": "1981",
+     "count": 4
+    }
+   ],
+   "allows_multiple_values": false
+  }
+ ],
+ "versions": [
+  {
+   "id": 13004973,
+   "label": "Atlantic",
+   "country": "US",
+   "title": "Face Value",
+   "major_formats": [
+    "8-Track Cartridge"
+   ],
+   "format": "Album, Club Edition",
+   "catno": "TP 16029",
+   "released": "1981",
+   "status": "Accepted",
+   "resource_url": "https://api.discogs.com/releases/13004973",
+   "thumb": "https://i.discogs.com/Z0HsGMK5dNidYMZvykWMySzlzYAG_M-WC11Dmv8Ain8/rs:fit/g:sm/q:40/h:150/w:150/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTEzMDA0/OTczLTE1NDYyODQy/NDQtMzQ5NC5qcGVn.jpeg",
+   "stats": {
+    "community": {
+     "in_wantlist": 96,
+     "in_collection": 18
+    },
+    "user": {
+     "in_wantlist": 0,
+     "in_collection": 0
+    }
+   }
+  },
+  {
+   "id": 11799231,
+   "label": "Atlantic",
+   "country": "US",
+   "title": "Face Value",
+   "major_formats": [
+    "8-Track Cartridge"
+   ],
+   "format": "Album",
+   "catno": "TP 16029",
+   "released": "1981",
+   "status": "Accepted",
+   "resource_url": "https://api.discogs.com/releases/11799231",
+   "thumb": "https://i.discogs.com/FgE2-YWw5ZP7zIm5xWUnH6HwbQ5v-nsz5YG2a-lHrqw/rs:fit/g:sm/q:40/h:150/w:150/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTExNzk5/MjMxLTE2OTM0Mzg5/ODItODMyMi5qcGVn.jpeg",
+   "stats": {
+    "community": {
+     "in_wantlist": 109,
+     "in_collection": 42
+    },
+    "user": {
+     "in_wantlist": 0,
+     "in_collection": 0
+    }
+   }
+  },
+  {
+   "id": 33364085,
+   "label": "Atlantic",
+   "country": "US",
+   "title": "Face Value",
+   "major_formats": [
+    "8-Track Cartridge"
+   ],
+   "format": "",
+   "catno": "TP 16029",
+   "released": "1981",
+   "status": "Accepted",
+   "resource_url": "https://api.discogs.com/releases/33364085",
+   "thumb": "https://i.discogs.com/zbvqutYo4r3NQ-eyMh9jNDuKGjUnp7tNfbflwPbb7Zs/rs:fit/g:sm/q:40/h:150/w:150/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTMzMzY0/MDg1LTE3NDE1ODQ1/NjctMzMwMS5qcGVn.jpeg",
+   "stats": {
+    "community": {
+     "in_wantlist": 13,
+     "in_collection": 1
+    },
+    "user": {
+     "in_wantlist": 0,
+     "in_collection": 0
+    }
+   }
+  },
+  {
+   "id": 4765161,
+   "label": "Atlantic",
+   "country": "US",
+   "title": "Face Value",
+   "major_formats": [
+    "8-Track Cartridge"
+   ],
+   "format": "Album, Club Edition, Stereo",
+   "catno": "TP 16029",
+   "released": "1981",
+   "status": "Accepted",
+   "resource_url": "https://api.discogs.com/releases/4765161",
+   "thumb": "https://i.discogs.com/PSYz-VcYjdnC7HRPWpzM7pPYgGn_JTqC8E3yewhwDjw/rs:fit/g:sm/q:40/h:150/w:150/czM6Ly9kaXNjb2dz/LWRhdGFiYXNlLWlt/YWdlcy9SLTQ3NjUx/NjEtMTM3NDgxNTYw/Ny0yMzYyLmdpZg.jpeg",
+   "stats": {
+    "community": {
+     "in_wantlist": 148,
+     "in_collection": 17
+    },
+    "user": {
+     "in_wantlist": 0,
+     "in_collection": 0
+    }
+   }
+  }
+ ]
+}

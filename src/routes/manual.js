@@ -44,6 +44,11 @@ function createRouter(deps = {}) {
   const getDb = deps.getDb || (req => req.app.locals.db);
   const dbApi = deps.dbApi || (() => require('../db'))();
   const mbSearch = deps.mbSearch || require('../musicbrainz').searchReleaseGroups;
+  // Discogs is the online source when this build has a Discogs key (better for
+  // pressings); MusicBrainz otherwise, or when Discogs fails.
+  const discogs = require('../discogs');
+  const dgSearch = deps.dgSearch !== undefined ? deps.dgSearch : (deps.mbSearch ? null : (q => discogs.search(q)));
+  const dgEnabled = () => !!dgSearch && (deps.dgSearch !== undefined || !!discogs.appCredentials());
   const router = express.Router();
   router.use(express.json());
 
@@ -66,16 +71,23 @@ function createRouter(deps = {}) {
         ORDER BY listen_count DESC, a.artist, a.title LIMIT 10`).all(...words.map(w => `%${w}%`))
         .map(a => ({ ...a, origin: 'library' }));
 
-      let mb = [], mbError = null;
+      let mb = [], mbError = null, source = null;
       if (req.query.remote !== '0') {
-        try { mb = await mbSearch(q); } catch (e) { mbError = e.message; }
+        if (dgEnabled()) {
+          try { mb = await dgSearch(q); source = 'discogs'; } catch (e) { mbError = e.message; }
+        }
+        if (!source) {
+          try { mb = await mbSearch(q); source = 'musicbrainz'; mbError = null; } catch (e) { mbError = e.message; }
+        }
       }
       const seenMbid = new Set(local.map(a => a.musicbrainz_release_group_id).filter(Boolean));
+      const seenMaster = new Set(local.map(a => a.discogs_master_id).filter(Boolean));
       const seenKey = new Set(local.map(a => a.match_key));
       const remote = mb
-        .filter(r => !seenMbid.has(r.musicbrainz_release_group_id) && !seenKey.has(dbApi.matchKey(r.artist, r.title)))
-        .map(r => ({ ...r, id: null, origin: 'musicbrainz' }));
-      res.json({ results: [...local, ...remote], musicbrainz_error: mbError });
+        .filter(r => !(r.musicbrainz_release_group_id && seenMbid.has(r.musicbrainz_release_group_id)) &&
+          !(r.discogs_master_id && seenMaster.has(r.discogs_master_id)) && !seenKey.has(dbApi.matchKey(r.artist, r.title)))
+        .map(r => ({ ...r, id: null, origin: r.origin || 'musicbrainz' }));
+      res.json({ results: [...local, ...remote], source, musicbrainz_error: mbError });
     } catch (e) { next(e); }
   });
 
@@ -87,6 +99,8 @@ function createRouter(deps = {}) {
       format,
       service: cleanText(body.service, 200),
       notes: cleanText(body.notes, 2000),
+      // The exact pressing, when picked from Discogs.
+      ...(body.discogs_release_id ? { discogs_release_id: parseInt(body.discogs_release_id, 10) || null, edition: cleanText(body.edition, 300) } : {}),
     };
   }
 
@@ -100,11 +114,16 @@ function createRouter(deps = {}) {
     const title = cleanText(album.title, 500), artist = cleanText(album.artist, 500);
     if (!title || !artist) throw httpError(400, 'album needs a title and an artist');
     const year = album.year ? parseInt(album.year, 10) || null : null;
-    return dbApi.upsertAlbum(db, {
+    const id = dbApi.upsertAlbum(db, {
       title, artist, year,
       musicbrainz_release_group_id: cleanText(album.musicbrainz_release_group_id, 64),
       artwork_url: cleanText(album.artwork_url, 1000),
     });
+    const master = parseInt(album.discogs_master_id, 10);
+    if (master > 0 && db.prepare) {
+      try { db.prepare('UPDATE albums SET discogs_master_id = COALESCE(discogs_master_id, ?) WHERE id = ?').run(master, id); } catch { /* older schema */ }
+    }
+    return id;
   }
 
   const selectListen = `SELECT l.*, a.title AS album_title, a.artist AS album_artist, a.year AS album_year, a.artwork_url

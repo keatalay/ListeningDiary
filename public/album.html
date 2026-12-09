@@ -23,6 +23,30 @@ const { el } = LD;
 const $ = id => document.getElementById(id);
 const id = location.pathname.split('/').pop();
 let data = null, info = undefined, showAll = false;
+const dgBox = el('span', { class: 'dg-actions', style: 'margin:0' }), collectBox = el('div');
+let dgDone = false;
+// Discogs: link to the album, and (when connected) pick a pressing to add to the collection.
+async function setupDiscogs() {
+  if (dgDone) return;
+  dgDone = true;
+  const st = await LD.discogs();
+  if (!st.configured) return;
+  let m;
+  try { m = await LD.api('/api/discogs/album/' + id); } catch { return; }
+  if (!m.master_id) return;
+  const kids = [el('a', { class: 'btn secondary small', href: m.url, target: '_blank', rel: 'noopener' }, 'View on Discogs ↗')];
+  const open = el('button', { class: 'btn secondary small', type: 'button' }, st.account ? 'Add to Discogs…' : 'Pressings…');
+  open.onclick = () => {
+    open.disabled = true;
+    const list = el('div'), actions = el('div', { class: 'dg-actions' });
+    collectBox.replaceChildren(el('h3', {}, st.account ? 'Pick the pressing you have or want' : 'Pressings on Discogs'), list, actions);
+    LD.pressingPicker(list, { masterId: m.master_id, onChange: v => {
+      if (v) LD.discogsActions(actions, { releaseId: v.discogs_release_id, discogsUrl: v.discogs_url }); else actions.replaceChildren();
+    } });
+  };
+  kids.push(open);
+  dgBox.replaceChildren(...kids);
+}
 const SHOW = 10;
 if (document.referrer && new URL(document.referrer).pathname === '/albums') { $('back').href = '/albums'; $('back').textContent = '← Albums'; }
 
@@ -48,7 +72,9 @@ function renderHead() {
         stats.first_listened ? stat(LD.fmtDay(stats.first_listened), 'first listen') : null,
         stats.last_listened && stats.plays > 1 ? stat(LD.fmtDay(stats.last_listened), 'latest listen') : null,
         stats.played_seconds ? stat(LD.fmtMinutes(stats.played_seconds), 'played in Roon') : null),
-      el('p', { style: 'margin-top:18px' }, el('a', { class: 'btn secondary small', href: '/add?album=' + a.id }, 'Add a Listen of This Album')))));
+      el('div', { class: 'dg-actions', style: 'margin-top:18px' }, el('a', { class: 'btn secondary small', href: '/add?album=' + a.id }, 'Add a Listen of This Album'), dgBox))),
+    collectBox);
+  setupDiscogs();
 }
 
 function renderHistory() {

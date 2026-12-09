@@ -13,6 +13,7 @@
   <a class="back" href="/" id="back">← Album</a>
   <div id="head"><p class="muted">Loading…</p></div>
   <dl class="facts mbfacts" id="facts"></dl>
+  <div class="dg-actions" id="dg"></div>
   <form id="form" autocomplete="off">
     <div id="manual-fields" hidden>
       <div class="row">
@@ -21,6 +22,11 @@
       </div>
       <label for="format">Format</label>
       <select id="format"></select>
+      <div id="pressingBox" hidden>
+        <label>Pressing</label>
+        <p class="meta" id="pressingNow"></p>
+        <div id="pressing"></div>
+      </div>
     </div>
     <label for="service">Where / how</label>
     <input id="service" maxlength="200" placeholder="e.g. headphones, friend's turntable, late night">
@@ -63,6 +69,7 @@ async function load() {
       l.status === 'pending' ? el('a', { class: 'badge', href: '/review', style: 'margin-left:0' }, 'waiting for review') : null)));
   const facts = [
     ['Format', LD.formatLabel(l)],
+    ['Pressing', l.edition ? el('a', { href: 'https://www.discogs.com/release/' + l.discogs_release_id, target: '_blank', rel: 'noopener' }, l.edition + ' ↗') : null],
     ['Roon zone', l.zone_name],
     ['Started', l.source === 'roon' ? LD.fmtWhen(l.listened_at) : null],
     ['Ended', l.ended_at ? LD.fmtWhen(l.ended_at) : null],
@@ -71,6 +78,7 @@ async function load() {
   ].filter(f => f[1]);
   $('facts').replaceChildren(...facts.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
   if (!dirty) fillForm();
+  LD.discogsActions($('dg'), { releaseId: l.discogs_release_id, discogsUrl: null });
   $('tracks-sec').hidden = !l.tracks.length;
   $('tracks').replaceChildren(...l.tracks.map((t, i) => el('li', {}, el('span', { class: 'n' }, i + 1), el('span', { class: 't' }, t.track),
     el('span', { class: 'len muted' }, LD.fmtClock(t.played_seconds) + (t.length_seconds ? ' / ' + LD.fmtClock(t.length_seconds) : '')))));
@@ -78,6 +86,25 @@ async function load() {
   $('others').replaceChildren(...l.other_listens.map(o => el('li', {}, el('a', { class: 'when', href: '/listen/' + o.id }, LD.fmtWhen(o.listened_at)),
     el('span', { class: 'meta' }, ' · ' + LD.formatLabel(o)))));
 }
+
+// Manual listens of records, CDs and tapes can name the exact pressing.
+let picker = null, pressing, masterId = undefined;
+async function setupPressing() {
+  pressing = undefined;
+  const st = await LD.discogs();
+  if (!st.configured) return;
+  if (masterId === undefined) { try { masterId = (await LD.api('/api/discogs/album/' + l.album_id)).master_id; } catch { masterId = null; } }
+  $('pressingNow').textContent = l.edition ? 'Now: ' + l.edition : 'Not set.';
+  if (!masterId) { $('pressingBox').hidden = !l.edition; $('pressing').replaceChildren(); return; }
+  $('pressingBox').hidden = !LD.pressingFormats.has($('format').value);
+  picker = LD.pressingPicker($('pressing'), { masterId, format: $('format').value, selectedId: l.discogs_release_id,
+    onChange: v => { pressing = v; dirty = true; $('save').disabled = false; } });
+}
+document.getElementById('format').addEventListener('change', () => {
+  if (!picker) return;
+  $('pressingBox').hidden = !LD.pressingFormats.has($('format').value);
+  picker.setFormat($('format').value);
+});
 
 function fillForm() {
   $('notes').value = l.notes || '';
@@ -89,6 +116,7 @@ function fillForm() {
     $('date').value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
     $('time').value = w.hasTime ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : '';
     $('format').value = l.format;
+    setupPressing();
   }
   dirty = false; $('save').disabled = true;
 }
@@ -101,6 +129,7 @@ $('form').addEventListener('submit', async e => {
   if (l.source === 'manual') {
     body.format = $('format').value;
     body.listened_at = $('time').value ? new Date(`${$('date').value}T${$('time').value}`).toISOString() : $('date').value;
+    if (pressing !== undefined) { body.discogs_release_id = pressing ? pressing.discogs_release_id : null; body.edition = pressing ? pressing.summary : null; }
   }
   $('save').disabled = true; $('msg').textContent = 'Saving…';
   try {

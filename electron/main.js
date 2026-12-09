@@ -127,6 +127,7 @@ function buildMenu() {
     ...((status.in_progress || []).length ? [{ label: 'Now Playing…', enabled: !!url && reachable, click: () => openWindow('/now-playing') }] : []),
     { label: 'Open Diary', enabled: !!url && reachable, click: () => openWindow('/') },
     { label: 'Add a Listen…', enabled: !!url && reachable, click: () => openWindow('/add') },
+    { label: 'Discogs…', enabled: !!url && reachable, click: () => openWindow('/discogs') },
     { type: 'separator' },
     { label: 'Start at Login', type: 'checkbox', checked: openAtLogin, click: item => app.setLoginItemSettings({ openAtLogin: item.checked }) },
     { label: 'Advanced', submenu: [

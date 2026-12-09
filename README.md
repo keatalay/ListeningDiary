@@ -96,6 +96,19 @@ Colima on a Mac, containers can't discover the Core, so copy `.env.example` to `
   or failed lookups are retried later (1 min, 5 min, 30 min, 2 h, 6 h). `PREFETCH=0` turns
   the background fetching off.
 
+## Discogs
+
+With a Discogs key in the build, **Add a Listen** searches Discogs and lets you pick the
+exact pressing (filtered by the format you choose). Album pages link to Discogs, and after
+**Connect Discogs** (menu bar icon > Discogs…) you can add a pressing to your Discogs
+collection or wantlist from an album or listen page.
+
+The key comes from registering the app once at https://www.discogs.com/settings/developers
+("Create an application"). Put its Consumer Key and Consumer Secret in the GitHub secrets
+`DISCOGS_KEY` and `DISCOGS_SECRET`; CI writes them to `build/discogs.json` inside the app.
+When running from source, set the same names as environment variables. Without a key the app
+uses MusicBrainz for search and hides the Discogs features.
+
 ## What counts as an album listen
 
 Each Roon zone is followed separately and only time spent actually playing counts.

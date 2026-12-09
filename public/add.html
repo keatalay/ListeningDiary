@@ -16,8 +16,10 @@
   <form id="form" autocomplete="off">
     <label for="q">Album</label>
     <div id="searchBox">
-      <input id="q" type="search" placeholder="Search artist or album…" aria-controls="results" aria-autocomplete="list">
-      <ul id="results" class="results" role="listbox"></ul>
+      <div class="search-wrap">
+        <input id="q" type="search" placeholder="Search artist or album…" aria-controls="results" aria-autocomplete="list" aria-expanded="false">
+        <ul id="results" class="results" role="listbox" hidden></ul>
+      </div>
       <p class="meta" id="searchNote"></p>
       <button type="button" class="linkbtn" id="manualToggle">Can't find it? Type the album in yourself</button>
     </div>
@@ -38,6 +40,11 @@
 
     <label for="format">Format</label>
     <select id="format" required></select>
+
+    <div id="pressingBox" hidden>
+      <label>Pressing (optional)</label>
+      <div id="pressing"></div>
+    </div>
 
     <label for="service">Where / how (optional)</label>
     <input id="service" placeholder="e.g. Bandcamp, car stereo, friend's turntable" maxlength="200">
@@ -89,14 +96,27 @@ document.addEventListener('DOMContentLoaded', () => LD.on('changed', loadRecent)
 
 function artImg(url, cls = 'art') { return url ? `<img class="${cls}" src="${esc(url)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : `<div class="${cls}"></div>`; }
 
+// Results float over the form in a scrollable panel, grouped by where they came from.
+const SOURCE = { library: 'In your diary', discogs: 'Discogs', musicbrainz: 'MusicBrainz' };
 function render() {
-  $('results').innerHTML = results.map((r, i) => `
-    <li role="option" data-i="${i}" aria-selected="${i === active}">
+  let last = null;
+  $('results').innerHTML = results.map((r, i) => {
+    const head = r.origin !== last ? `<li class="group" aria-hidden="true">${esc(SOURCE[r.origin] || r.origin)}</li>` : '';
+    last = r.origin;
+    return head + `
+    <li role="option" data-i="${i}" id="opt-${i}" aria-selected="${i === active}">
       ${artImg(r.artwork_url)}
-      <div><div>${esc(r.title)}${r.origin === 'library' ? '<span class="badge">In your diary</span>' : ''}</div>
+      <div><div>${esc(r.title)}</div>
       <div class="meta">${esc(r.artist)}${r.year ? ' · ' + r.year : ''}${r.type ? ' · ' + esc(r.type) : ''}${r.listen_count ? ' · ' + r.listen_count + ' listen' + (r.listen_count > 1 ? 's' : '') : ''}</div></div>
-    </li>`).join('');
+    </li>`;
+  }).join('');
+  showResults(results.length > 0);
+  const a = document.getElementById('opt-' + active);
+  if (a) a.scrollIntoView({ block: 'nearest' });
 }
+function showResults(on) { $('results').hidden = !on; $('q').setAttribute('aria-expanded', on ? 'true' : 'false'); }
+document.addEventListener('mousedown', e => { if (!e.target.closest('.search-wrap')) showResults(false); });
+$('q').addEventListener('focus', () => { if (results.length) showResults(true); });
 
 $('q').addEventListener('input', () => {
   clearTimeout(timer);
@@ -110,26 +130,57 @@ $('q').addEventListener('input', () => {
       if (my !== seq) return;
       results = body.results; active = results.length ? 0 : -1; render();
       $('searchNote').textContent = body.musicbrainz_error ? 'Online lookup unavailable right now; showing albums already in your diary.' : (results.length ? '' : 'No matches.');
+      if (!results.length) showResults(false);
     } catch (e) { if (my === seq) $('searchNote').textContent = 'Search failed: ' + e.message; }
   }, 350);
 });
 $('q').addEventListener('keydown', e => {
+  if (e.key === 'Escape') { showResults(false); return; }
   if (!results.length) return;
+  if ($('results').hidden && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { showResults(true); e.preventDefault(); return; }
   if (e.key === 'ArrowDown') { active = Math.min(active + 1, results.length - 1); render(); e.preventDefault(); }
   else if (e.key === 'ArrowUp') { active = Math.max(active - 1, 0); render(); e.preventDefault(); }
   else if (e.key === 'Enter' && active >= 0) { choose(results[active]); e.preventDefault(); }
 });
-$('results').addEventListener('click', e => { const li = e.target.closest('li'); if (li) choose(results[+li.dataset.i]); });
+$('results').addEventListener('click', e => { const li = e.target.closest('li[data-i]'); if (li) choose(results[+li.dataset.i]); });
 
 function choose(r) {
   chosen = r;
+  showResults(false);
+  setupPressing(r);
   $('chosen').innerHTML = `${artImg(r.artwork_url)}<div><div><strong>${esc(r.title)}</strong></div><div class="meta">${esc(r.artist)}${r.year ? ' · ' + r.year : ''}</div></div><button type="button" class="linkbtn" id="change">Change</button>`;
   $('chosen').classList.remove('hidden'); $('searchBox').classList.add('hidden');
-  $('change').onclick = () => { chosen = null; $('chosen').classList.add('hidden'); $('searchBox').classList.remove('hidden'); $('q').focus(); validate(); };
+  $('change').onclick = () => { chosen = null; setupPressing(null); $('chosen').classList.add('hidden'); $('searchBox').classList.remove('hidden'); $('q').focus(); validate(); };
   validate();
 }
+// ---- Pressing (Discogs versions of the chosen album) ----
+let picker = null, pressing = null, pressingFor = 0;
+async function setupPressing(r) {
+  const my = ++pressingFor;
+  picker = null; pressing = null;
+  $('pressingBox').hidden = true;
+  if (!r || !(window.LD && (await LD.discogs()).configured)) return;
+  let master = r.discogs_master_id || null;
+  if (!master && r.id) { try { master = (await api('/api/discogs/album/' + r.id)).master_id; } catch { /* no match */ } }
+  if (my !== pressingFor) return;
+  if (!master && r.discogs_release_id) {
+    // A Discogs release with no master: that release is the pressing.
+    try { const rel = await api('/api/discogs/releases/' + r.discogs_release_id); pressing = { discogs_release_id: rel.discogs_release_id, summary: rel.summary }; } catch { /* ignore */ }
+    return;
+  }
+  if (!master) return;
+  picker = LD.pressingPicker($('pressing'), { masterId: master, format: $('format').value, onChange: v => { pressing = v; } });
+  $('pressingBox').hidden = !LD.pressingFormats.has($('format').value);
+}
+$('format').addEventListener('change', () => {
+  if (!picker) return;
+  $('pressingBox').hidden = !LD.pressingFormats.has($('format').value);
+  picker.setFormat($('format').value);
+  pressing = null;
+});
+
 function setManual(on) {
-  manualMode = on; chosen = null;
+  manualMode = on; chosen = null; setupPressing(null);
   $('manualBox').classList.toggle('hidden', !on); $('searchBox').classList.toggle('hidden', on); $('chosen').classList.add('hidden');
   if (on) { const q = $('q').value.trim(); if (q && !$('mTitle').value) $('mTitle').value = q; $('mArtist').focus(); }
   validate();
@@ -141,7 +192,8 @@ $('backToSearch').onclick = () => setManual(false);
 function albumPayload() {
   if (manualMode) return { artist: $('mArtist').value.trim(), title: $('mTitle').value.trim(), year: $('mYear').value.trim() || null };
   if (!chosen) return null;
-  return chosen.id ? { id: chosen.id } : { title: chosen.title, artist: chosen.artist, year: chosen.year, musicbrainz_release_group_id: chosen.musicbrainz_release_group_id, artwork_url: chosen.artwork_url };
+  return chosen.id ? { id: chosen.id } : { title: chosen.title, artist: chosen.artist, year: chosen.year, musicbrainz_release_group_id: chosen.musicbrainz_release_group_id,
+    discogs_master_id: chosen.discogs_master_id || null, artwork_url: chosen.artwork_url };
 }
 function validate() {
   const a = albumPayload();
@@ -158,12 +210,14 @@ $('form').addEventListener('submit', async e => {
   $('submit').disabled = true; $('msg').className = 'msg'; $('msg').textContent = 'Saving…';
   try {
     const l = await api('/api/manual-listens', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({
-      album: albumPayload(), listened_at: listenedAt(), format: $('format').value, service: $('service').value, notes: $('notes').value }) });
+      album: albumPayload(), listened_at: listenedAt(), format: $('format').value, service: $('service').value, notes: $('notes').value,
+      ...(pressing && LD.pressingFormats.has($('format').value) ? { discogs_release_id: pressing.discogs_release_id, edition: pressing.summary } : {}) }) });
     localStorage.setItem('ld.lastFormat', $('format').value);
     $('msg').textContent = `Added ${l.album_title} by ${l.album_artist}.`;
     $('q').value = ''; results = []; render(); $('notes').value = ''; $('time').value = '';
     ['mArtist', 'mTitle', 'mYear'].forEach(id => $(id).value = '');
     setManual(false); loadRecent();
+    $('msg').append(' ', Object.assign(document.createElement('a'), { href: '/listen/' + l.id, textContent: 'Open it ›' }));
   } catch (err) { $('msg').className = 'msg err'; $('msg').textContent = 'Could not save: ' + err.message; validate(); }
 });
 

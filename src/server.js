@@ -32,6 +32,7 @@ function createServer(ctx) {
   };
   const changed = () => { changedTimer = later(changedTimer, 150, () => send('changed', { pending_review: countPending(ctx.db) })); };
   const nowPlaying = () => { npTimer = later(npTimer, 250, () => send('nowplaying', status())); };
+  app.locals.notifyChanged = () => changed();
   if (ctx.tracker && ctx.tracker.on) {
     ctx.tracker.on('listen', changed);
     ctx.tracker.on('change', nowPlaying);
@@ -123,6 +124,10 @@ function createServer(ctx) {
       const v = String(b.listened_at || '');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(v) && isNaN(Date.parse(v))) return res.status(400).json({ error: 'listened_at must be YYYY-MM-DD or ISO 8601' });
       set.listened_at = /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : new Date(v).toISOString();
+    }
+    if (l.source === 'manual' && 'discogs_release_id' in b) {
+      set.discogs_release_id = b.discogs_release_id ? parseInt(b.discogs_release_id, 10) || null : null;
+      set.edition = set.discogs_release_id ? text(b.edition, 300) : null;
     }
     const cols = Object.keys(set);
     if (cols.length) ctx.db.prepare(`UPDATE listens SET ${cols.map(c => c + ' = @' + c).join(', ')} WHERE id = @id`).run({ ...set, id: l.id });
