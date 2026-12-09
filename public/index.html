@@ -42,7 +42,7 @@ async function loadStatus() {
   const st = document.getElementById('status');
   if (!s.roon) st.textContent = 'Roon tracking is turned off.';
   else if (s.roon.paired) st.textContent = `Connected to Roon Core "${s.roon.core_name}".`;
-  else st.textContent = 'Not connected to Roon yet. Enable "Listening Diary" in Roon > Settings > Extensions. If it is not listed there, check ROON_CORE in your .env.';
+  else st.textContent = 'Not connected to Roon yet. Enable "Listening Diary" in Roon > Settings > Extensions. If it is not listed there, see “Finding your Roon Core” in the README.';
   const now = document.getElementById('now'), list = document.getElementById('now-list');
   list.replaceChildren(...s.in_progress.map(p => el('li', {}, `${p.album} · ${p.zone_name} · ${p.tracks} track${p.tracks === 1 ? '' : 's'}${p.playing ? '' : ' (paused)'}`)));
   now.hidden = s.in_progress.length === 0;

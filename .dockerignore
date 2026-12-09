@@ -4,3 +4,6 @@ data
 .env
 .git
 test
+dist
+electron
+build

@@ -3,10 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "description": "Self-hosted listening diary that records albums played in Roon, plus manual listens",
-  "main": "src/index.js",
+  "main": "electron/main.js",
   "scripts": {
     "start": "node src/index.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "app": "electron .",
+    "dist:mac": "electron-builder --mac"
   },
   "engines": {
     "node": ">=20"
@@ -19,5 +21,55 @@
     "node-roon-api-image": "github:RoonLabs/node-roon-api-image",
     "node-roon-api-status": "github:RoonLabs/node-roon-api-status",
     "node-roon-api-transport": "github:RoonLabs/node-roon-api-transport"
+  },
+  "devDependencies": {
+    "electron": "^45.6.2",
+    "electron-builder": "^26.18.0"
+  },
+  "productName": "Listening Diary",
+  "build": {
+    "appId": "com.listeningdiary.app",
+    "productName": "Listening Diary",
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "files": [
+      "electron/**",
+      "src/**",
+      "public/**",
+      "package.json",
+      "!node_modules/better-sqlite3/build/**",
+      "!node_modules/better-sqlite3/deps/**",
+      "!node_modules/better-sqlite3/src/**"
+    ],
+    "asarUnpack": [
+      "node_modules/better-sqlite3/prebuilds/**"
+    ],
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "category": "public.app-category.music",
+      "icon": "build/icon.png",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "LSUIElement": true,
+        "NSLocalNetworkUsageDescription": "Listening Diary connects to your Roon Core on the local network to see what you're playing."
+      }
+    },
+    "dmg": {
+      "title": "Listening Diary ${version}",
+      "artifactName": "Listening-Diary-${version}-${arch}.${ext}"
+    },
+    "publish": null,
+    "npmRebuild": false
   }
 }

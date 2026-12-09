@@ -4,46 +4,50 @@ A self-hosted diary of the albums you listen to. It runs as a Roon extension and
 records an album listen automatically when you play an album in Roon, and you can
 add listens by hand for vinyl, CDs, tapes and anything played outside Roon.
 
-## Run it
+## Install on a Mac (recommended)
 
-You need Docker (Docker Desktop, Colima, or Docker on a Linux box/NAS) on a machine
-on the same network as your Roon Core.
+1. Download `Listening-Diary-<version>-arm64.dmg` (Apple Silicon) or `Listening-Diary-<version>-x64.dmg` (Intel) from the
+   [Releases page](../../releases), or from the latest run on the Actions tab (Artifacts).
+2. Open the .dmg and drag **Listening Diary** to Applications.
+3. Open it. The app isn't signed with an Apple Developer ID yet, so macOS blocks it the
+   first time: open **System Settings > Privacy & Security**, scroll down and click
+   **Open Anyway** next to Listening Diary. You only do this once.
+4. If macOS asks whether Listening Diary may find devices on your local network, click **Allow**
+   (that's how it finds your Roon Core).
+5. In Roon, open **Settings > Extensions** and click **Enable** next to **Listening Diary**.
 
-1. Find the IP address of the computer running Roon Server (your Core), for example
-   from your router's device list, or in System Settings > Network on that computer.
-2. Create your settings file and put that address in it:
+A record icon appears in the menu bar. From there: **Open Diary**, **Add a Listen…**,
+**Start at Login** (on by default), and **Advanced** for the data folder, log and settings.
+The diary itself is a web page at http://localhost:8080, which also works from other devices at
+`http://<mac-name>.local:8080`.
 
-   ```sh
-   cp .env.example .env
-   # edit .env:  ROON_CORE=192.168.1.50:9330
-   ```
+Your data lives in `~/Library/Application Support/Listening Diary/` (back it up, Time Machine does).
 
-3. Start it:
+### Finding your Roon Core
 
-   ```sh
-   docker compose up -d --build
-   docker compose logs -f     # should say "paired with core ..." after step 4
-   ```
+The app finds the Core automatically. Only if it doesn't (for example, the Core is on another
+subnet), choose **Advanced > Edit Settings**, set `"roonCore": "<core-ip>:9330"`, then quit and reopen.
 
-4. In Roon, open **Settings > Extensions** and click **Enable** next to **Listening Diary**.
-5. Open http://localhost:8080 (or `http://<host>:8080` from another device) for the diary,
-   and `/add` to add a listen by hand.
+### Settings file
 
-Data (the SQLite database and the Roon pairing token) lives in `./data`. Back up that folder.
+`settings.json` in the data folder: `port` (default 8080) and `roonCore` (empty = find automatically).
 
-**Linux host alternative:** on a Linux machine you can skip `ROON_CORE` and let the app
-discover the Core by itself: in `docker-compose.yml` remove `ports:` and uncomment
-`network_mode: host`. This doesn't work with Docker Desktop or Colima on a Mac, because
-containers there run inside a VM that can't see your network's multicast traffic.
+## Run without the Mac app
 
-**Without Docker** (Node 20+, git, and on some platforms python3 + a C++ compiler):
+**Node directly** (Node 20+, git; macOS needs Xcode command line tools):
 
 ```sh
 npm ci
-ROON_CORE=192.168.1.50:9330 npm start
+npm start                      # finds the Core automatically
+# ROON_CORE=192.168.1.50:9330 npm start   # or point it at the Core
 ```
 
-**Port 9330** is the Roon extension port in Roon 2.x. If you run an old Roon 1.x Core, use 9100.
+**Docker on Linux** (NAS, Raspberry Pi, server): in `docker-compose.yml` remove `ports:` and
+uncomment `network_mode: host`, then `docker compose up -d --build`. With Docker Desktop or
+Colima on a Mac, containers can't discover the Core, so copy `.env.example` to `.env` and set
+`ROON_CORE` instead.
+
+**Port 9330** is the Roon extension port in Roon 2.x. For an old Roon 1.x Core, use 9100.
 
 ## What counts as an album listen
 
@@ -71,8 +75,13 @@ diary page (hover, ×).
 ## Development
 
 ```sh
-npm test
+npm test          # tests
+npm run app       # run the menu bar app from source
+npm run dist:mac  # build the .dmg locally (on a Mac)
 ```
+
+Releases: push a tag like `v0.2.0` and the "Mac app" GitHub Actions workflow builds both .dmg files
+and publishes a release. Every push to main also builds them as workflow artifacts.
 
 `src/db.js` owns the schema; add changes as `src/migrations/NNN_name.sql`, applied once in order.
 Feature routes live in `src/routes/*.js` and are mounted automatically.
