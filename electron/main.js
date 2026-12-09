@@ -1,7 +1,11 @@
 'use strict';
-// Mac menu bar app: runs the Listening Diary server in the background, puts a
-// record icon in the menu bar, and shows the diary in its own app window.
-// The server also stays reachable from other devices' browsers on the network.
+// Mac menu bar app with two modes:
+// - "server" (the Mac that keeps the diary, e.g. the home server): runs the diary
+//   and Roon tracking in the background and announces itself on the network.
+// - "client" (any other Mac): runs nothing itself and shows the diary of a
+//   server found on the network, with the same window, menu and notifications.
+// Either way the diary opens in its own window, and other devices can use a
+// browser at http://<server>:8080.
 const fs = require('fs');
 const path = require('path');
 const { app, Tray, Menu, shell, dialog, nativeImage, BrowserWindow, screen, nativeTheme, Notification } = require('electron');
@@ -32,41 +36,118 @@ function log(...args) {
 
 let tray = null;
 let win = null;
-let diary = null; // result of startApp
-let url = null;
+let diary = null;   // server mode: result of startApp
+let url = null;     // base URL of the diary being shown (local or remote)
+let mode = null;    // 'server' | 'client'
+let remote = null;  // client mode: { name, url }
+// Latest status, same shape in both modes: { reachable, roon, in_progress, pending_review }
+let status = { reachable: false, roon: null, in_progress: [], pending_review: 0 };
+
+function localStatus() {
+  const db = require('../src/db');
+  return {
+    reachable: true,
+    roon: diary.roon ? { paired: diary.roon.state.paired, core_name: diary.roon.state.core_name } : null,
+    in_progress: diary.tracker.current(),
+    pending_review: db.countPending(diary.db),
+  };
+}
+
+async function remoteStatus() {
+  try {
+    const r = await fetch(`${remote.url}/api/status`, { signal: AbortSignal.timeout(4000) });
+    if (!r.ok) throw new Error(r.statusText);
+    return { reachable: true, ...(await r.json()) };
+  } catch {
+    return { ...status, reachable: false };
+  }
+}
 
 function statusLines() {
-  if (!diary) return ['Starting…'];
-  const st = diary.roon && diary.roon.state;
   const lines = [];
+  if (mode === 'client') {
+    if (!status.reachable) return [`Can't reach ${remote.name}`, 'Make sure Listening Diary is running there'];
+    lines.push(`Using ${remote.name}`);
+  } else if (!diary) {
+    return ['Starting…'];
+  }
+  const st = status.roon;
   if (!st) lines.push('Roon tracking is off');
   else if (st.paired) lines.push(`Connected to ${st.core_name}`);
   else lines.push('Waiting for Roon: enable “Listening Diary” in Roon > Settings > Extensions');
-  for (const p of diary.tracker.current()) lines.push(`${p.playing ? '▶' : '❚❚'} ${p.album} (${p.zone_name})`);
+  for (const p of status.in_progress || []) lines.push(`${p.playing ? '▶' : '❚❚'} ${p.album} (${p.zone_name})`);
   return lines;
 }
 
 let menuOpen = false;
 
-function pending() {
-  try { return diary ? require('../src/db').countPending(diary.db) : 0; } catch { return 0; }
+function pending() { return status.pending_review || 0; }
+
+function notifyPending(body) {
+  if (!Notification.isSupported()) return;
+  const n = new Notification({ title: 'Listen to review', body, silent: true });
+  n.on('click', () => openWindow('/review'));
+  n.show();
+}
+
+function relaunchWith(changes) {
+  writeSettings({ ...readSettings(), ...changes });
+  if (diary) { diary.stop(); diary = null; }
+  app.relaunch();
+  app.exit(0);
+}
+
+// Let the user pick a diary on the network. Returns the chosen {name,url}, 'here', or null.
+async function chooseDiary({ found, intro, allowHere = true }) {
+  if (!found.length) {
+    await dialog.showMessageBox({ type: 'info', message: 'No other Listening Diary found', detail: 'Make sure Listening Diary is running on the other Mac and that both are on the same network.' });
+    return null;
+  }
+  app.focus({ steal: true }); // menu bar apps have no window yet; bring the dialog to the front
+  const buttons = [...found.map(f => `Use ${f.name.replace(/^Listening Diary on /, '')}`), ...(allowHere ? ['Keep a Separate Diary Here'] : []), 'Cancel'];
+  const { response } = await dialog.showMessageBox({
+    type: 'question', message: intro, buttons, defaultId: 0, cancelId: buttons.length - 1,
+    detail: 'Using it shows that diary here, with the same review queue and history. A separate diary on this Mac would also track Roon, so every listen would be recorded twice.',
+  });
+  if (response < found.length) return { name: found[response].name, url: found[response].url };
+  if (allowHere && response === found.length) return 'here';
+  return null;
 }
 
 function buildMenu() {
   const settings = readSettings();
   const openAtLogin = app.getLoginItemSettings().openAtLogin;
+  const reachable = mode === 'server' ? !!url : status.reachable;
   const menu = Menu.buildFromTemplate([
     ...statusLines().map(label => ({ label: label.length > 70 ? label.slice(0, 69) + '…' : label, enabled: false })),
     { type: 'separator' },
     ...(pending() > 0 ? [{ label: `Review ${pending()} Listen${pending() === 1 ? '' : 's'}…`, click: () => openWindow('/review') }] : []),
-    { label: 'Open Diary', enabled: !!url, click: () => openWindow('/') },
-    { label: 'Add a Listen…', enabled: !!url, click: () => openWindow('/add') },
+    { label: 'Open Diary', enabled: !!url && reachable, click: () => openWindow('/') },
+    { label: 'Add a Listen…', enabled: !!url && reachable, click: () => openWindow('/add') },
     { type: 'separator' },
     { label: 'Start at Login', type: 'checkbox', checked: openAtLogin, click: item => app.setLoginItemSettings({ openAtLogin: item.checked }) },
     { label: 'Advanced', submenu: [
       { label: `Web address: ${url || '…'}`, enabled: false },
       { label: 'Open in Browser', enabled: !!url, click: () => shell.openExternal(url) },
-      { label: settings.roonCore ? `Roon Core: ${settings.roonCore}` : 'Roon Core: found automatically', enabled: false },
+      { type: 'separator' },
+      ...(mode === 'server' ? [
+        { label: settings.roonCore ? `Roon Core: ${settings.roonCore}` : 'Roon Core: found automatically', enabled: false },
+        { label: 'Use a Diary on Another Mac…', click: async () => {
+          const pick = await chooseDiary({ found: await discovery().browse(), intro: 'Use a Listening Diary from another Mac?', allowHere: false });
+          if (pick && pick !== 'here') relaunchWith({ mode: 'client', remote: pick });
+        } },
+      ] : [
+        { label: 'Use a Different Diary…', click: async () => {
+          const pick = await chooseDiary({ found: await discovery().browse(), intro: 'Which Listening Diary should this Mac use?', allowHere: false });
+          if (pick && pick !== 'here') relaunchWith({ mode: 'client', remote: pick });
+        } },
+        { label: 'Run the Diary on This Mac Instead', click: async () => {
+          const { response } = await dialog.showMessageBox({ type: 'warning', buttons: ['Run Here', 'Cancel'], cancelId: 1,
+            message: 'Run a separate diary on this Mac?', detail: `This Mac will keep its own diary and track Roon itself. It won't show the history from ${remote.name}, and listens may be recorded twice.` });
+          if (response === 0) relaunchWith({ mode: 'server' });
+        } },
+      ]),
+      { type: 'separator' },
       { label: 'Open Data Folder', click: () => shell.openPath(dataDir) },
       { label: 'Open Log', click: () => shell.openPath(logFile) },
       { label: 'Edit Settings (restart to apply)', click: () => { if (!fs.existsSync(settingsFile)) writeSettings({ port: 8080, roonCore: '' }); shell.openPath(settingsFile); } },
@@ -80,9 +161,12 @@ function buildMenu() {
   return menu;
 }
 
+function discovery() { return require('../src/discovery'); }
+
 // Don't swap the menu out while it's open. The number next to the icon is the review queue.
 function refreshMenu() {
   if (!tray) return;
+  if (mode === 'server' && diary) { try { status = localStatus(); } catch (e) { log('[app] status failed', e); } }
   const n = pending();
   tray.setTitle(n > 0 ? String(n) : '');
   tray.setToolTip(n > 0 ? `Listening Diary: ${n} to review` : 'Listening Diary');
@@ -132,6 +216,15 @@ function openWindow(pathname = '/') {
   win.webContents.on('will-navigate', (e, u) => { if (!isOurUrl(u)) { e.preventDefault(); shell.openExternal(u); } });
 
   win.once('ready-to-show', () => win.show());
+  win.webContents.on('did-fail-load', (e, code, desc, failedUrl, isMainFrame) => {
+    if (!isMainFrame || code === -3) return; // -3: navigation aborted, not a failure
+    const who = mode === 'client' ? remote.name : 'Listening Diary';
+    const html = `<html><body style="background:#161617;color:#ececec;font:16px system-ui;padding:48px">
+      <h2>Can't reach ${who}</h2><p style="color:#9a9aa0">Make sure Listening Diary is running there and that this Mac is on the same network.
+      This window will reload when it's back.</p></body></html>`;
+    win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
+    win.__offline = failedUrl;
+  });
   const save = () => {
     if (!win || win.isDestroyed() || win.isMinimized() || win.isFullScreen()) return;
     writeSettings({ ...readSettings(), windowBounds: win.getBounds() });
@@ -181,6 +274,62 @@ function buildAppMenu() {
   ]));
 }
 
+async function startServer(settings) {
+  mode = 'server';
+  try {
+    const { startApp } = require('../src/app');
+    diary = await startApp({ dataDir, port: settings.port || 8080, roonCore: settings.roonCore || '', log });
+    url = `http://localhost:${diary.port}`;
+    // A Roon listen just landed in the review queue: update the count and notify.
+    diary.tracker.onPending = ({ album, zone_name }) => {
+      refreshMenu();
+      notifyPending(`${album}${zone_name ? ` · ${zone_name}` : ''}`);
+      if (win && !win.isDestroyed() && win.webContents.getURL().endsWith('/review')) win.webContents.reload();
+    };
+  } catch (e) {
+    log('[app] failed to start', e);
+    const msg = e.code === 'EADDRINUSE'
+      ? `Port ${settings.port || 8080} is already in use by another app.\n\nChoose “Edit Settings” from the menu bar icon, change "port" (for example to 8090), then quit and reopen Listening Diary.`
+      : `${e.message}\n\nSee the log in ${logFile}.`;
+    dialog.showErrorBox('Listening Diary could not start', msg);
+  }
+}
+
+async function startClient(settings) {
+  mode = 'client';
+  remote = settings.remote;
+  url = remote.url;
+  log(`[app] using ${remote.name} at ${remote.url}`);
+  let failures = 0;
+  const poll = async () => {
+    const before = status;
+    status = await remoteStatus();
+    if (!status.reachable && ++failures >= 2) {
+      // The server's address may have changed: look it up again by name.
+      const again = (await discovery().browse({ timeoutMs: 2500 })).find(f => f.name === remote.name);
+      if (again && again.url !== remote.url) {
+        log(`[app] ${remote.name} moved to ${again.url}`);
+        remote = { name: remote.name, url: again.url };
+        url = remote.url;
+        writeSettings({ ...readSettings(), remote });
+        status = await remoteStatus();
+      }
+    }
+    if (status.reachable) {
+      failures = 0;
+      if (before.reachable && status.pending_review > (before.pending_review || 0)) {
+        const k = status.pending_review - before.pending_review;
+        notifyPending(k === 1 ? 'A new album is waiting for review' : `${k} new albums are waiting for review`);
+      }
+      // Back online: reload the window if it was showing the offline page.
+      if (win && !win.isDestroyed() && win.__offline) { const u = win.__offline; win.__offline = null; win.loadURL(u.startsWith(url) ? u : url + '/'); }
+    }
+    refreshMenu();
+    setTimeout(poll, status.reachable ? 5000 : 15000);
+  };
+  await poll();
+}
+
 async function start() {
   if (process.platform === 'darwin' && app.dock) app.dock.hide();
   // Always dark: the pages switch to their dark palette via prefers-color-scheme,
@@ -194,45 +343,33 @@ async function start() {
   tray.setToolTip('Listening Diary');
   refreshMenu();
 
-  const settings = readSettings();
-  // First launch: start at login by default and open the diary once.
+  let settings = readSettings();
   const firstRun = !settings.firstRunDone;
-  if (firstRun) {
-    if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: true });
-    writeSettings({ port: 8080, roonCore: '', ...settings, firstRunDone: true });
+  if (!settings.mode) {
+    // Existing installs (from before client mode) keep running their own diary.
+    let chosen = 'server';
+    if (firstRun) {
+      // First launch: if a diary already runs elsewhere on the network, offer to use it.
+      const found = await discovery().browse({ timeoutMs: 3000 });
+      if (found.length) {
+        const pick = await chooseDiary({ found, intro: found.length === 1 ? `${found[0].name} found on your network. Use it on this Mac?` : 'Listening Diary is running on other Macs on your network. Use one of them here?' });
+        if (pick && pick !== 'here') { chosen = 'client'; settings.remote = pick; }
+      }
+      // The Mac that keeps the diary should start at login; a client doesn't need to.
+      if (app.isPackaged && chosen === 'server') app.setLoginItemSettings({ openAtLogin: true });
+    }
+    settings = { port: 8080, roonCore: '', ...settings, mode: chosen, firstRunDone: true };
+    writeSettings(settings);
   }
 
-  try {
-    const { startApp } = require('../src/app');
-    diary = await startApp({
-      dataDir,
-      port: settings.port || 8080,
-      roonCore: settings.roonCore || '',
-      log,
-    });
-    url = `http://localhost:${diary.port}`;
-    // A Roon listen just landed in the review queue: update the count and notify.
-    diary.tracker.onPending = ({ album, zone_name }) => {
-      refreshMenu();
-      if (Notification.isSupported()) {
-        const n = new Notification({ title: 'Listen to review', body: `${album}${zone_name ? ` · ${zone_name}` : ''}`, silent: true });
-        n.on('click', () => openWindow('/review'));
-        n.show();
-      }
-      if (win && !win.isDestroyed() && win.webContents.getURL().endsWith('/review')) win.webContents.reload();
-    };
-  } catch (e) {
-    log('[app] failed to start', e);
-    const msg = e.code === 'EADDRINUSE'
-      ? `Port ${settings.port || 8080} is already in use by another app.\n\nChoose “Edit Settings” from the menu bar icon, change "port" (for example to 8090), then quit and reopen Listening Diary.`
-      : `${e.message}\n\nSee the log in ${logFile}.`;
-    dialog.showErrorBox('Listening Diary could not start', msg);
-  }
+  if (settings.mode === 'client' && settings.remote && settings.remote.url) await startClient(settings);
+  else await startServer(settings);
+
   refreshMenu();
   if (firstRun && url) openWindow('/');
 
-  // Keep the status lines fresh while the app runs.
-  setInterval(refreshMenu, 5000).unref();
+  // Keep the status lines fresh while the app runs (server mode; client mode polls itself).
+  setInterval(() => { if (mode === 'server') refreshMenu(); }, 5000).unref();
 }
 
 app.on('second-instance', () => openWindow('/'));

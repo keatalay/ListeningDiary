@@ -6,7 +6,7 @@ const { openDb } = require('./db');
 const { ListenTracker } = require('./tracker');
 const { createServer } = require('./server');
 
-function startApp({ dataDir, port, roonCore, roonDisabled = false, log = console.log } = {}) {
+function startApp({ dataDir, port, roonCore, roonDisabled = false, advertise = process.env.ADVERTISE !== '0', log = console.log } = {}) {
   dataDir = dataDir || process.env.DATA_DIR || null;
   const dbPath = process.env.DB_PATH || (dataDir ? path.join(dataDir, 'listeningdiary.db') : undefined);
   const db = openDb(dbPath);
@@ -22,6 +22,12 @@ function startApp({ dataDir, port, roonCore, roonDisabled = false, log = console
     server.once('error', reject);
     server.once('listening', () => {
       log(`[web] Listening Diary on http://localhost:${port}`);
+      // Announce on the network so the app on other Macs can find this diary.
+      let ad = null;
+      if (advertise) {
+        try { ad = require('./discovery').advertise({ port, version: require('../package.json').version, log }); }
+        catch (e) { log('[discovery] could not announce', e.message); }
+      }
       let stopped = false;
       resolve({
         db, tracker, roon, server, port,
@@ -30,6 +36,7 @@ function startApp({ dataDir, port, roonCore, roonDisabled = false, log = console
           stopped = true;
           // Record any listen that's already long enough before exiting.
           try { tracker.flush(new Date()); } catch (e) { log('[app] flush failed', e); }
+          if (ad) ad.stop().catch(() => {});
           server.close();
           db.close();
         },

@@ -40,6 +40,10 @@ function createServer(ctx) {
     res.json({ rejected: rejectListens(ctx.db, list), pending: countPending(ctx.db) });
   });
 
+  app.get('/api/info', (req, res) => {
+    res.json({ app: 'listeningdiary', version: require('../package.json').version, machine: require('./discovery').machineName() });
+  });
+
   app.get('/api/status', (req, res) => {
     res.json({
       pending_review: countPending(ctx.db),

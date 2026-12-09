@@ -26,7 +26,28 @@ Roon don't go straight into the diary. They wait under **To review** (the number
 menu bar icon, plus a notification). **Accept** puts a listen in the diary; **Reject** deletes it.
 Listens you add by hand skip the queue.
 
-Other devices on your network can still open the diary in a browser at `http://<mac-name>.local:8080`.
+Other devices on your network can still open the diary in a browser at `http://<mac-name>.local:8080`
+(or `http://<mac-ip>:8080`).
+
+### Using the diary from your other Macs
+
+Install the app on the Mac that keeps the diary (e.g. a Mac mini home server) first. Then install it
+on any other Mac: on first launch it finds that diary on your network and offers to use it. In that
+mode the other Mac runs no tracking of its own; its window, menu bar status, review count and
+notifications all come from the home server. Switch later under **Advanced > Use a Different Diary…**
+or **Run the Diary on This Mac Instead**.
+
+If the other Mac can't find it (e.g. a different subnet), choose **Advanced > Edit Settings** and set
+`"mode": "client"` and `"remote": { "name": "Mac mini", "url": "http://192.168.1.20:8080" }`, then
+quit and reopen.
+
+### Troubleshooting network access
+
+- **Firefox/Chrome on another Mac shows “Unable to connect” but Safari works:** macOS needs to let that
+  browser reach your local network. On that Mac: System Settings > Privacy & Security > **Local Network**,
+  turn the browser on, then quit and reopen it.
+- Same for Listening Diary itself: if it can't find your Roon Core or the diary on another Mac, check
+  that it's switched on in that Local Network list.
 
 Your data lives in `~/Library/Application Support/Listening Diary/` (back it up, Time Machine does).
 
