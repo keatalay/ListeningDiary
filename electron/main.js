@@ -109,8 +109,7 @@ function openWindow(pathname = '/') {
     minWidth: 420, minHeight: 400,
     title: 'Listening Diary',
     show: false,
-    // Match the page's light/dark background to avoid a white flash while loading.
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#161617' : '#fafafa',
+    backgroundColor: '#161617', // dark, matching the pages, so there's no white flash
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
 
@@ -172,6 +171,9 @@ function buildAppMenu() {
 
 async function start() {
   if (process.platform === 'darwin' && app.dock) app.dock.hide();
+  // Always dark: the pages switch to their dark palette via prefers-color-scheme,
+  // and the window frame and menus follow too.
+  nativeTheme.themeSource = 'dark';
   buildAppMenu();
 
   const icon = nativeImage.createFromPath(path.join(__dirname, 'assets', 'trayTemplate.png'));
