@@ -80,8 +80,9 @@ npm run app       # run the menu bar app from source
 npm run dist:mac  # build the .dmg locally (on a Mac)
 ```
 
-Releases: push a tag like `v0.2.0` and the "Mac app" GitHub Actions workflow builds both .dmg files
-and publishes a release. Every push to main also builds them as workflow artifacts.
+Releases: the "Mac app" GitHub Actions workflow builds both .dmg files on every push to main.
+To publish a release, bump `version` in package.json and push to main; the workflow creates
+release `v<version>` with the .dmg files attached.
 
 `src/db.js` owns the schema; add changes as `src/migrations/NNN_name.sql`, applied once in order.
 Feature routes live in `src/routes/*.js` and are mounted automatically.
