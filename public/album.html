@@ -79,7 +79,7 @@ function renderHistory() {
       l.tracks && l.tracks.length ? el('details', {}, el('summary', {}, 'Tracks played'),
         el('ol', {}, ...l.tracks.map(t => el('li', {}, el('span', {}, t.track),
           el('span', { class: 'muted' }, LD.fmtClock(t.played_seconds) + (t.length_seconds ? ' / ' + LD.fmtClock(t.length_seconds) : '')))))) : null);
-  }), more > 0 ? el('li', { style: 'border:0' }, el('button', { class: 'btn secondary small', onclick: () => { showAll = true; renderHistory(); } }, `Show all ${data.listens.length} listens`)) : null);
+  }), ...(more > 0 ? [el('li', { style: 'border:0' }, el('button', { class: 'btn secondary small', onclick: () => { showAll = true; renderHistory(); } }, `Show all ${data.listens.length} listens`))] : []));
 }
 
 async function loadInfo() {
