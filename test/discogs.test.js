@@ -86,3 +86,15 @@ test('pressings show which ones are in the connected user\'s collection, with no
   assert.equal(v.versions[0].in_collection, true);
   assert.ok(!/ · 0$/.test(v.versions[0].summary), 'unknown year "0" is left out');
 });
+
+test('app credentials are trimmed of stray spaces', () => {
+  const k = process.env.DISCOGS_KEY, s = process.env.DISCOGS_SECRET;
+  process.env.DISCOGS_KEY = ' abc123 '; process.env.DISCOGS_SECRET = 'def456\n';
+  try {
+    const c = require('../src/discogs').appCredentials();
+    assert.deepEqual(c, { key: 'abc123', secret: 'def456' });
+  } finally {
+    if (k === undefined) delete process.env.DISCOGS_KEY; else process.env.DISCOGS_KEY = k;
+    if (s === undefined) delete process.env.DISCOGS_SECRET; else process.env.DISCOGS_SECRET = s;
+  }
+});

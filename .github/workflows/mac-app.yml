@@ -34,7 +34,7 @@ jobs:
           DISCOGS_KEY: ${{ secrets.DISCOGS_KEY }}
           DISCOGS_SECRET: ${{ secrets.DISCOGS_SECRET }}
         run: |
-          node -e "const e = process.env; if (e.DISCOGS_KEY && e.DISCOGS_SECRET) require('fs').writeFileSync('build/discogs.json', JSON.stringify({ key: e.DISCOGS_KEY, secret: e.DISCOGS_SECRET })); else console.log('No Discogs key; building without Discogs')"
+          node -e "const e = process.env; if (e.DISCOGS_KEY && e.DISCOGS_SECRET) require('fs').writeFileSync('build/discogs.json', JSON.stringify({ key: e.DISCOGS_KEY.trim(), secret: e.DISCOGS_SECRET.trim() })); else console.log('No Discogs key; building without Discogs')"
       - name: Build, sign and notarize
         env:
           # Developer ID certificate (.p12, base64) and its password, plus Apple ID

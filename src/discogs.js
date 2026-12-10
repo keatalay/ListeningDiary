@@ -16,10 +16,16 @@ const API = 'https://api.discogs.com';
 const UA = `ListeningDiary/${require('../package.json').version} +https://github.com/keatalay/ListeningDiary`;
 
 function appCredentials() {
-  if (process.env.DISCOGS_KEY && process.env.DISCOGS_SECRET) return { key: process.env.DISCOGS_KEY, secret: process.env.DISCOGS_SECRET };
+  // Trim: a key pasted with stray spaces makes Discogs answer "Invalid consumer".
+  const clean = (key, secret) => {
+    key = String(key || '').trim(); secret = String(secret || '').trim();
+    return key && secret ? { key, secret } : null;
+  };
+  const env = clean(process.env.DISCOGS_KEY, process.env.DISCOGS_SECRET);
+  if (env) return env;
   try {
     const c = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'build', 'discogs.json'), 'utf8'));
-    if (c.key && c.secret) return { key: c.key, secret: c.secret };
+    return clean(c.key, c.secret);
   } catch { /* not configured */ }
   return null;
 }
