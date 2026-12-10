@@ -77,6 +77,8 @@ footer p { margin: 6px 0; max-width: 60em; }
 .docs h2 { font-size: 1.5rem; margin: 56px 0 10px; padding-top: 8px; scroll-margin-top: 80px; }
 .docs h3 { font-size: 1.1rem; margin: 28px 0 6px; }
 .docs p, .docs li { color: #d4d4d8; }
+.docs pre { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; overflow-x: auto; margin: 12px 0; }
+.docs pre code { background: none; border: 0; padding: 0; font-size: 0.86rem; line-height: 1.6; color: var(--fg); }
 .docs .note { background: var(--card); border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; padding: 12px 16px; margin: 18px 0; }
 .docs .note p { margin: 0; }
 .docs figure { margin: 22px 0; }

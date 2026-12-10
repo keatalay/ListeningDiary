@@ -25,6 +25,7 @@
   <a href="#now-playing">Now Playing</a>
   <a href="#discogs">Discogs</a>
   <a href="#macs">More than one Mac</a>
+  <a href="#nucleus">Roon Nucleus or ROCK</a>
   <a href="#counting">What counts as a listen</a>
   <a href="#updates">Updates</a>
   <a href="#troubleshooting">Troubleshooting</a>
@@ -43,7 +44,7 @@
   <li>When macOS asks whether Fermata may find devices on your local network, click <b>Allow</b>. That's how it finds your Roon Core.</li>
 </ol>
 <p>A fermata icon appears in the menu bar. Choose <b>Open Diary</b> to open the diary in its own window. On the Mac that keeps your diary it starts at login (turn that off with <b>Start at Login</b> in the menu), and it keeps running in the menu bar when you close the window.</p>
-<div class="note"><p>Install Fermata first on a Mac that's always on, such as a Mac mini or the Mac running Roon. That Mac keeps your diary; see <a href="#macs">More than one Mac</a>.</p></div>
+<div class="note"><p>Install Fermata first on a Mac that's always on, such as a Mac mini or the Mac running Roon. That Mac keeps your diary; see <a href="#macs">More than one Mac</a>. Roon on a Nucleus? See <a href="#nucleus">Using a Roon Nucleus or ROCK</a>.</p></div>
 
 <h2 id="roon">Connect to Roon</h2>
 <p>In Roon, open <b>Settings › Extensions</b> and click <b>Enable</b> next to <b>Fermata</b>. The menu bar then shows “Connected to” and your Core's name.</p>
@@ -106,6 +107,28 @@
 <p>Phones, tablets and other computers can use the diary in a browser too: open <code>http://&lt;diary-mac-name&gt;.local:8080</code> and pair the same way. Paired devices are listed on the <b>Devices</b> page, where you can remove one.</p>
 <p>To switch roles later, use <b>Advanced › Connect to a Different Diary Mac…</b> or <b>Make This Mac a Diary Mac…</b>.</p>
 
+<h2 id="nucleus">Using a Roon Nucleus or ROCK</h2>
+<p>A Nucleus, or a NUC running ROCK, can't run extensions, so Fermata can't be installed on it. It doesn't have to be: Fermata talks to the Core over your network, so it can run on any other machine in the house that stays on. Pick one:</p>
+<ul>
+  <li><b>A Mac that's usually on</b>, such as an iMac or Mac mini. <a href="#install">Install the Mac app</a> as usual. It finds the Nucleus by itself and keeps the diary.</li>
+  <li><b>A NAS, Raspberry Pi or Linux server with Docker.</b> Fermata comes as a ready-made image for Intel and ARM (64-bit) machines.</li>
+</ul>
+
+<h3>Run Fermata with Docker</h3>
+<ol>
+  <li>On the NAS or Pi, start Fermata with one command:
+<pre><code>docker run -d --name fermata --restart unless-stopped \
+  --network host -v fermata-data:/data \
+  ghcr.io/keatalay/fermata:latest</code></pre>
+  On a Synology or QNAP you can do the same in Container Manager or Container Station: image <code>ghcr.io/keatalay/fermata:latest</code>, <b>host</b> network, and a folder mounted at <code>/data</code>.</li>
+  <li>In Roon, open <b>Settings › Extensions</b> and click <b>Enable</b> next to Fermata.</li>
+  <li>Get a pairing code with <code>docker exec fermata node src/pair-cli.js</code> (or from the container's terminal), then open <code>http://&lt;nas-address&gt;:8080</code> in a browser and enter it.</li>
+</ol>
+<p>Host networking lets Fermata find the Core by itself. If your setup can't use it (Docker Desktop on a Mac or PC, for example), publish the port and point Fermata at the Nucleus instead: replace <code>--network host</code> with <code>-p 8080:8080 -e ROON_CORE=&lt;nucleus-address&gt;:9330</code>.</p>
+<p>The diary lives in the <code>fermata-data</code> volume, so it survives updates. To update, pull the new image and recreate the container:</p>
+<pre><code>docker pull ghcr.io/keatalay/fermata:latest
+docker rm -f fermata   # then run the docker run command above again</code></pre>
+
 <h2 id="counting">What counts as a listen</h2>
 <p>Fermata follows each Roon zone separately and counts only time spent playing.</p>
 <ul>
@@ -142,7 +165,7 @@
 </ul>
 
 <h2 id="without-mac">Without the Mac app</h2>
-<p>Fermata also runs on Linux (a NAS, a Raspberry Pi, a home server) with Node.js or Docker, and you use it in a browser. See the <a href="https://github.com/keatalay/ListeningDiary#run-without-the-mac-app">instructions on GitHub</a>.</p>
+<p>Fermata also runs on Linux (a NAS, a Raspberry Pi, a home server), and you use it in a browser. The easiest way is the Docker image; see <a href="#nucleus">Run Fermata with Docker</a>. To run it from source with Node.js, see the <a href="https://github.com/keatalay/ListeningDiary#run-without-the-mac-app">instructions on GitHub</a>.</p>
 </article>
 </div>
 

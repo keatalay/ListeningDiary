@@ -85,10 +85,20 @@ npm start                      # finds the Core automatically
 # ROON_CORE=192.168.1.50:9330 npm start   # or point it at the Core
 ```
 
-**Docker on Linux** (NAS, Raspberry Pi, server): in `docker-compose.yml` remove `ports:` and
-uncomment `network_mode: host`, then `docker compose up -d --build`. With Docker Desktop or
-Colima on a Mac, containers can't discover the Core, so copy `.env.example` to `.env` and set
-`ROON_CORE` instead.
+**Docker** (NAS, Raspberry Pi, Linux server; also the way to go with a Roon Nucleus or ROCK,
+which can't run extensions themselves). A ready-made image for Intel and 64-bit ARM:
+
+```sh
+docker run -d --name fermata --restart unless-stopped \
+  --network host -v fermata-data:/data \
+  ghcr.io/keatalay/fermata:latest
+docker exec fermata node src/pair-cli.js   # pairing code for your browser
+```
+
+Then enable Fermata in Roon under Settings > Extensions and open `http://<host>:8080`.
+Host networking lets it discover the Core. Where that isn't available (Docker Desktop or
+Colima on a Mac), use `-p 8080:8080 -e ROON_CORE=<core-ip>:9330` instead of `--network host`.
+To build the image yourself, use `docker compose up -d --build` with `docker-compose.yml`.
 
 **Port 9330** is the Roon extension port in Roon 2.x. For an old Roon 1.x Core, use 9100.
 
