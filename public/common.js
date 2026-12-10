@@ -192,6 +192,12 @@
   const PHYSICAL = new Set(['vinyl', 'cd', 'cassette']);
   LD.pressingFormats = PHYSICAL;
 
+  // Discogs' API terms ask for "Data provided by Discogs." with a link to the
+  // source page next to anything shown from Discogs.
+  LD.DISCOGS_DISCLAIMER = 'This application uses Discogs’ API but is not affiliated with, sponsored or endorsed by Discogs. ‘Discogs’ is a trademark of Zink Media, LLC.';
+  LD.discogsCredit = url => el('span', { class: 'discogs-credit' }, 'Data provided by ',
+    el('a', { href: url || 'https://www.discogs.com', target: '_blank', rel: 'noopener', onclick: e => e.stopPropagation() }, 'Discogs'), '.');
+
   // A list of an album's pressings to pick from. opts: { masterId, format,
   // selectedId, onChange(version|null) }. Returns { setFormat(f), selected() }.
   LD.pressingPicker = function (root, opts) {
@@ -234,6 +240,7 @@
       foot.replaceChildren(...[
         lastTotal != null ? `${LD.plural(lastTotal, 'pressing')}${allFormats || !format ? '' : ' on ' + (LD.FORMAT_LABEL[format] || format)}` : '',
         page < pages ? el('button', { type: 'button', class: 'linkbtn', style: 'margin-left:12px', onclick: () => { page++; load(false); } }, 'Load more') : null,
+        LD.discogsCredit(`https://www.discogs.com/master/${opts.masterId}`),
       ].filter(Boolean));
       fmtToggle.textContent = allFormats ? 'Only this format' : 'All formats';
       fmtToggle.hidden = !format;

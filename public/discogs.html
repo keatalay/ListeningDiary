@@ -13,6 +13,7 @@
   <h1 style="margin-top:24px">Discogs</h1>
   <p class="muted lede">Listening Diary uses Discogs to find albums and their pressings when you add a listen. Connect your Discogs account to add records to your collection or wantlist from an album or listen page.</p>
   <div id="state" style="margin-top:24px"><p class="muted">Checking…</p></div>
+  <p class="muted disclaimer" id="disclaimer"></p>
 </main>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
@@ -40,6 +41,7 @@ async function load() {
   };
   $('state').replaceChildren(go, note);
 }
+$('disclaimer').textContent = LD.DISCOGS_DISCLAIMER;
 LD.on('changed', load);
 load();
 });

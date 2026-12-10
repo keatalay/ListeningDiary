@@ -242,3 +242,8 @@ li[aria-selected=true] > .radio { border-color: var(--accent); background: radia
 .zoomable { cursor: zoom-in; }
 .lightbox { position: fixed; inset: 0; z-index: 100; background: rgba(0,0,0,.85); display: flex; align-items: center; justify-content: center; cursor: zoom-out; padding: 4vmin; }
 .lightbox img { max-width: 92vmin; max-height: 92vmin; width: auto; height: auto; border-radius: 8px; box-shadow: 0 30px 80px rgba(0,0,0,.6); }
+
+/* Discogs attribution (required by the Discogs API terms) */
+.discogs-credit { margin-left: 12px; }
+.discogs-credit a, .search-wrap a.credit { color: inherit; text-decoration: underline; }
+.disclaimer { font-size: 12px; margin-top: 32px; }

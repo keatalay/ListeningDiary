@@ -109,6 +109,9 @@ The key comes from registering the app once at https://www.discogs.com/settings/
 When running from source, set the same names as environment variables. Without a key the app
 uses MusicBrainz for search and hides the Discogs features.
 
+This application uses Discogs’ API but is not affiliated with, sponsored or endorsed by
+Discogs. ‘Discogs’ is a trademark of Zink Media, LLC.
+
 ## What counts as an album listen
 
 Each Roon zone is followed separately and only time spent actually playing counts.
@@ -156,3 +159,7 @@ release `v<version>` with the .dmg files attached.
 
 `src/db.js` owns the schema; add changes as `src/migrations/NNN_name.sql`, applied once in order.
 Feature routes live in `src/routes/*.js` and are mounted automatically.
+
+## License
+
+MIT. See [LICENSE](LICENSE).

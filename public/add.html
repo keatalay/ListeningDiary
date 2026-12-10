@@ -107,7 +107,7 @@ function render() {
     <li role="option" data-i="${i}" id="opt-${i}" aria-selected="${i === active}">
       ${artImg(r.artwork_url)}
       <div><div>${esc(r.title)}</div>
-      <div class="meta">${esc(r.artist)}${r.year ? ' · ' + r.year : ''}${r.type ? ' · ' + esc(r.type) : ''}${r.listen_count ? ' · ' + r.listen_count + ' listen' + (r.listen_count > 1 ? 's' : '') : ''}</div></div>
+      <div class="meta">${esc(r.artist)}${r.year ? ' · ' + r.year : ''}${r.type ? ' · ' + esc(r.type) : ''}${r.listen_count ? ' · ' + r.listen_count + ' listen' + (r.listen_count > 1 ? 's' : '') : ''}${r.origin === 'discogs' && r.discogs_url ? ` · <a class="credit" href="${esc(r.discogs_url)}" target="_blank" rel="noopener">Data provided by Discogs</a>` : ''}</div></div>
     </li>`;
   }).join('');
   showResults(results.length > 0);
@@ -142,7 +142,7 @@ $('q').addEventListener('keydown', e => {
   else if (e.key === 'ArrowUp') { active = Math.max(active - 1, 0); render(); e.preventDefault(); }
   else if (e.key === 'Enter' && active >= 0) { choose(results[active]); e.preventDefault(); }
 });
-$('results').addEventListener('click', e => { const li = e.target.closest('li[data-i]'); if (li) choose(results[+li.dataset.i]); });
+$('results').addEventListener('click', e => { if (e.target.closest('a')) return; const li = e.target.closest('li[data-i]'); if (li) choose(results[+li.dataset.i]); });
 
 function choose(r) {
   chosen = r;
