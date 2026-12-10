@@ -281,3 +281,5 @@ main.pair label { font-weight: 600; margin-top: 10px; }
 @media (max-width: 900px) { .diary-layout > .timeline { grid-column: 1; } }
 .diary-layout { row-gap: 0; }
 .year-genre > :first-child { flex: 0 0 120px; }
+.album-genres { margin-top: 10px; }
+.album-genres .genre-tag { margin: 0 6px 0 0; font-size: 0.85rem; text-decoration: none; }

@@ -31,6 +31,8 @@
   // MusicBrainz genres are lower case ("hard bop"); show them in Title Case.
   const GENRE_SPECIAL = { 'r&b': 'R&B', 'edm': 'EDM', 'idm': 'IDM', 'uk garage': 'UK Garage', 'j-pop': 'J-Pop', 'k-pop': 'K-Pop', 'dj mix': 'DJ Mix' };
   LD.genreLabel = g => GENRE_SPECIAL[g] || String(g).replace(/(^|[\s\-\/(])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+  // The genre tags shown for an album, the same everywhere: its top two.
+  LD.topGenres = json => { try { return (JSON.parse(json || '[]') || []).slice(0, 2); } catch { return []; } };
   LD.formatLabel = l => LD.FORMAT_LABEL[l.format] || l.format || (l.source === 'roon' ? 'Roon' : 'Manual');
 
   // Date-only manual entries ('YYYY-MM-DD') have no time; keep them on their own calendar day.
@@ -150,7 +152,7 @@
       ['This edition', info.release_date && info.release_date !== info.first_release_date ? [info.release_date, info.country].filter(Boolean).join(' · ') : null],
       ['Type', info.type],
       ['Label', info.labels.map(l => l.name + (l.catalog_number ? ` (${l.catalog_number})` : '')).join(', ') || null],
-      ['Genres', info.genres.join(', ') || null],
+      ['Genres', opts.hideGenres ? null : info.genres.join(', ') || null],
     ].filter(f => f[1]);
     const out = [el('dl', { class: 'facts' }, ...facts.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))];
 

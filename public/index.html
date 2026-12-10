@@ -185,9 +185,7 @@ function row(l) {
 
 // The album's top genres; clicking one filters the diary by it.
 function genreTags(l) {
-  let gs = [];
-  try { gs = JSON.parse(l.genres || '[]').slice(0, 2); } catch { /* none */ }
-  return gs.map(g => el('span', { class: 'genre-tag', role: 'button', tabindex: '0', title: `Show only ${LD.genreLabel(g)}`,
+  return LD.topGenres(l.genres).map(g => el('span', { class: 'genre-tag', role: 'button', tabindex: '0', title: `Show only ${LD.genreLabel(g)}`,
     onclick: e => { e.preventDefault(); e.stopPropagation(); setGenre(g); },
     onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); setGenre(g); } } }, LD.genreLabel(g)));
 }
@@ -298,6 +296,13 @@ new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) loadOlder()
 // Something was added, accepted, edited or removed anywhere: refresh what's shown.
 LD.on('changed', () => { reload({ keep: true }); loadMonths(); });
 
+// Opened from a genre tag elsewhere (e.g. an album page): /?genre=jazz
+const startGenre = new URLSearchParams(location.search).get('genre');
+if (startGenre) {
+  state.genre = startGenre.toLowerCase();
+  $('genre').append(el('option', { value: state.genre }, LD.genreLabel(state.genre)));
+  $('genre').value = state.genre; $('genre').hidden = false;
+}
 reload().then(loadMonths);
 });
 </script>
