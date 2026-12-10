@@ -1,0 +1,43 @@
+name: Download stats
+
+# Once a day, appends each release's download counts to downloads.csv on the "stats"
+# branch, so the website's stats page (site/stats.html) can chart them over time.
+# GitHub itself only keeps running totals. The stats branch never touches main, so
+# it doesn't trigger app builds.
+on:
+  schedule:
+    - cron: '23 12 * * *'   # 12:23 UTC, around 6 AM in Chicago
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: download-stats
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git init -q stats && cd stats
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git fetch -q --depth 1 origin stats; then git checkout -q -b stats FETCH_HEAD; else git checkout -q --orphan stats; fi
+          [ -f downloads.csv ] || echo "date,version,dmg,zip" > downloads.csv
+          today=$(date -u +%F)
+          # Replace today's rows if the job runs twice in a day.
+          grep -v "^${today}," downloads.csv > downloads.tmp || true
+          gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[] | select(.draft | not)
+            | [.tag_name,
+               ([.assets[] | select(.name | endswith(".dmg")) | .download_count] | add // 0),
+               ([.assets[] | select(.name | endswith(".zip")) | .download_count] | add // 0)]
+            | map(tostring) | join(",")' | sed "s/^/${today},/" >> downloads.tmp
+          mv downloads.tmp downloads.csv
+          git add downloads.csv
+          git diff --cached --quiet || git commit -qm "Download counts ${today}"
+          git push -q origin stats

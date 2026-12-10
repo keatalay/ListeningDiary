@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Downloads · Fermata</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<style>
+  .stats { max-width: var(--wide); margin: 0 auto; padding: 48px 24px 0; }
+  .stats h1 { font-size: 2.2rem; letter-spacing: -0.02em; margin: 0 0 6px; }
+  .stats h2 { font-size: 1.2rem; margin: 44px 0 4px; }
+  .stats .sub { color: var(--muted); margin: 0 0 18px; font-size: 0.95rem; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-top: 28px; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
+  .tile .n { font-size: 2.2rem; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+  .tile .l { color: var(--fg); font-size: 0.95rem; margin-top: 4px; }
+  .tile .h { color: var(--muted); font-size: 0.82rem; margin-top: 2px; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.93rem; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); font-weight: 600; font-size: 0.82rem; }
+  .chart { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 16px 8px; }
+  .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .chart .tip { position: absolute; pointer-events: none; background: #0d0d0e; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 0.85rem; white-space: nowrap; transform: translate(-50%, -100%); display: none; }
+  .empty { color: var(--muted); font-size: 0.95rem; padding: 18px 4px; }
+  .err { color: #f0a08a; }
+</style>
+</head>
+<body>
+<header class="top"><div class="in">
+  <a class="brand" href="./"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M4,78 C4,36 25,18 50,18 C75,18 96,36 96,78 L84,78 C82,48 70,34 50,34 C30,34 18,48 16,78 Z"/><circle cx="50" cy="70" r="11"/></svg>Fermata</a>
+  <nav><a href="docs.html">Docs</a><a href="./#download">Download</a><a href="https://github.com/keatalay/ListeningDiary">GitHub</a></nav>
+</div></header>
+
+<main class="stats">
+  <h1>Downloads</h1>
+  <p class="sub">Live from GitHub Releases. Your own downloads and updates are counted too.</p>
+  <div class="tiles" id="tiles"><div class="tile"><div class="l">Loading…</div></div></div>
+
+  <h2>New installs per day</h2>
+  <p class="sub">.dmg downloads, from the daily snapshot (taken around 6 AM Chicago time).</p>
+  <div class="chart" id="chart"><div class="empty">Loading…</div></div>
+
+  <h2>By version</h2>
+  <p class="sub">Installs are .dmg downloads. Updates are .zip downloads: each Mac that auto-updates fetches the zip once per version, so it roughly counts the Macs running that version.</p>
+  <div id="table"></div>
+  <p class="sub" style="margin-top:22px">Docker pulls are on the <a href="https://github.com/users/keatalay/packages/container/package/fermata">package page</a>; GitHub has no API for them.</p>
+</main>
+
+<footer><div class="row"><a href="./">Home</a><a href="docs.html">Docs</a><a href="https://github.com/keatalay/ListeningDiary/releases">Releases</a></div></footer>
+
+<script>
+(async function () {
+  const REPO = 'keatalay/ListeningDiary';
+  const HISTORY = `https://raw.githubusercontent.com/${REPO}/stats/downloads.csv`;
+  const $ = id => document.getElementById(id);
+  const fmt = n => n.toLocaleString('en-US');
+  const sum = (assets, ext) => assets.filter(a => a.name.endsWith(ext)).reduce((s, a) => s + a.download_count, 0);
+  const arch = (assets, a) => sum(assets.filter(x => x.name.includes(`-${a}`)), '.dmg');
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  // Live totals
+  try {
+    const r = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=100`, { headers: { Accept: 'application/vnd.github+json' } });
+    if (!r.ok) throw new Error(r.status === 403 ? 'GitHub rate limit reached; try again in an hour.' : `GitHub answered ${r.status}.`);
+    const rels = (await r.json()).filter(x => !x.draft);
+    const rows = rels.map(x => ({ v: x.tag_name, date: x.published_at.slice(0, 10), arm: arch(x.assets, 'arm64'), intel: arch(x.assets, 'x64'), dmg: sum(x.assets, '.dmg'), zip: sum(x.assets, '.zip') }));
+    const installs = rows.reduce((s, x) => s + x.dmg, 0);
+    const latest = rows[0];
+    $('tiles').innerHTML = [
+      [fmt(installs), 'Installs', 'All .dmg downloads, every version'],
+      [fmt(latest.dmg), `Installs of ${esc(latest.v)}`, `Released ${latest.date}`],
+      [fmt(latest.zip), `Updated to ${esc(latest.v)}`, 'Auto-updates, roughly Macs on the latest version'],
+    ].map(([n, l, h]) => `<div class="tile"><div class="n">${n}</div><div class="l">${l}</div><div class="h">${h}</div></div>`).join('');
+    $('table').innerHTML = `<table><thead><tr><th>Version</th><th>Released</th><th>Apple Silicon</th><th>Intel</th><th>Installs</th><th>Updates</th></tr></thead><tbody>${
+      rows.map(x => `<tr><td>${esc(x.v)}</td><td>${x.date}</td><td>${fmt(x.arm)}</td><td>${fmt(x.intel)}</td><td>${fmt(x.dmg)}</td><td>${fmt(x.zip)}</td></tr>`).join('')
+    }</tbody></table>`;
+  } catch (e) {
+    $('tiles').innerHTML = `<div class="tile"><div class="l err">Couldn't load downloads. ${esc(e.message)}</div></div>`;
+  }
+
+  // Daily history: totals per snapshot date, then the day-to-day difference.
+  try {
+    const r = await fetch(HISTORY, { cache: 'no-store' });
+    if (!r.ok) throw new Error('none');
+    const byDate = new Map();
+    for (const line of (await r.text()).trim().split('\n').slice(1)) {
+      const [date, , dmg] = line.split(',');
+      byDate.set(date, (byDate.get(date) || 0) + Number(dmg));
+    }
+    const dates = [...byDate.keys()].sort();
+    const days = dates.slice(1).map((d, i) => ({ d, n: Math.max(0, byDate.get(d) - byDate.get(dates[i])) })).slice(-90);
+    if (!days.length) throw new Error('none');
+    drawBars(days);
+  } catch {
+    $('chart').innerHTML = '<div class="empty">The chart starts once there are two daily snapshots.</div>';
+  }
+
+  function drawBars(days) {
+    const W = 1000, H = 220, L = 34, B = 24, T = 8;
+    const max = Math.max(1, ...days.map(x => x.n));
+    const step = Math.max(1, Math.ceil(max / 4));
+    const top = step * Math.ceil(max / step);
+    const y = v => T + (H - T - B) * (1 - v / top);
+    const slot = (W - L) / days.length, bw = Math.max(2, Math.min(28, slot - 2));
+    let g = '';
+    for (let v = 0; v <= top; v += step) g += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="#2c2c2f"/><text x="${L - 8}" y="${y(v) + 4}" fill="#9a9aa0" font-size="12" text-anchor="end">${v}</text>`;
+    const every = Math.ceil(days.length / 8);
+    days.forEach((x, i) => {
+      const cx = L + slot * i + slot / 2, h = y(0) - y(x.n);
+      if (x.n > 0) {
+        const r = Math.min(4, bw / 2, h);
+        g += `<path d="M${cx - bw / 2},${y(0)} V${y(x.n) + r} Q${cx - bw / 2},${y(x.n)} ${cx - bw / 2 + r},${y(x.n)} H${cx + bw / 2 - r} Q${cx + bw / 2},${y(x.n)} ${cx + bw / 2},${y(x.n) + r} V${y(0)} Z" fill="#e8805f"/>`;
+      }
+      if (i % every === 0) g += `<text x="${cx}" y="${H - 6}" fill="#9a9aa0" font-size="12" text-anchor="middle">${x.d.slice(5)}</text>`;
+      g += `<rect class="hit" data-i="${i}" x="${L + slot * i}" y="${T}" width="${slot}" height="${H - T - B}" fill="transparent"/>`;
+    });
+    $('chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="New installs per day">${g}</svg><div class="tip"></div>`;
+    const svg = $('chart').querySelector('svg'), tip = $('chart').querySelector('.tip');
+    svg.addEventListener('mousemove', e => {
+      const t = e.target.closest('.hit'); if (!t) { tip.style.display = 'none'; return; }
+      const x = days[t.dataset.i], b = t.getBoundingClientRect(), c = $('chart').getBoundingClientRect();
+      tip.innerHTML = `<b>${x.n}</b> new install${x.n === 1 ? '' : 's'} · ${x.d}`;
+      tip.style.left = `${b.left - c.left + b.width / 2}px`; tip.style.top = `${e.clientY - c.top - 10}px`; tip.style.display = 'block';
+    });
+    svg.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+  }
+})();
+</script>
+</body>
