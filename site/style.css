@@ -32,6 +32,7 @@ kbd { font: 0.85em ui-monospace, Menlo, monospace; border: 1px solid var(--line)
 .hero .icon { width: 112px; height: 112px; margin: 0 auto 26px; filter: drop-shadow(0 18px 40px rgba(232, 100, 63, 0.28)); }
 .hero h1 { font-size: clamp(2.3rem, 5vw, 3.6rem); line-height: 1.08; letter-spacing: -0.025em; margin: 0 auto; max-width: 15ch; }
 .hero .lede { color: var(--muted); font-size: 1.2rem; max-width: 40em; margin: 20px auto 0; }
+.hero .lede + .lede { margin-top: 14px; }
 .cta { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-top: 34px; }
 .fine { color: var(--muted); font-size: 0.85rem; margin-top: 14px; }
 
@@ -86,3 +87,4 @@ footer p { margin: 6px 0; max-width: 60em; }
 .docs dl dt { font-weight: 650; margin-top: 12px; }
 .docs dl dd { margin: 2px 0 0; color: #d4d4d8; }
 @media (max-width: 820px) { .docs { grid-template-columns: 1fr; } .docs aside { position: static; } }
+

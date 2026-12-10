@@ -157,12 +157,13 @@ docker rm -f fermata   # then run the docker run command above again</code></pre
 </dl>
 
 <h2 id="privacy">Your data and privacy</h2>
-<p>There's no Fermata account and no Fermata server. Your diary is a database on the diary Mac, in <code>~/Library/Application Support/Fermata/</code> (Macs that used Fermata when it was called Listening Diary keep <code>~/Library/Application Support/Listening Diary/</code>). Time Machine backs it up.</p>
-<p>Fermata talks to your Roon Core on your network, and on the internet only to:</p>
+<div class="note"><p><b>Your diary never leaves your home.</b> Every listen, every note and everything Fermata learns about your listening is kept in one file on your diary Mac. There's no Fermata account, no Fermata server, no analytics and no tracking in the app, and your listening history is never uploaded, sold or shared with anyone, including us.</p></div>
+<p>The diary is a database in <code>~/Library/Application Support/Fermata/</code> (Macs that used Fermata when it was called Listening Diary keep <code>~/Library/Application Support/Listening Diary/</code>). Time Machine backs it up, and deleting it deletes your diary. Your other Macs and phones read it straight from the diary Mac over your home network, and only after you pair them.</p>
+<p>Fermata talks to your Roon Core on your network. On the internet it only looks things up, and never sends your diary:</p>
 <ul>
-  <li>MusicBrainz and the Cover Art Archive, for album details, genres and covers;</li>
-  <li>Discogs, for album and pressing search, and your collection and wantlist if you connect your account;</li>
-  <li>GitHub, to check for and download updates.</li>
+  <li><b>MusicBrainz and the Cover Art Archive</b>, for album details, genres and covers. A lookup asks about one album; it doesn't include your history, your notes or who you are.</li>
+  <li><b>Discogs</b>, when you search for an album or pressing. If you connect your Discogs account, Fermata adds a record to your collection or wantlist only when you click to do so.</li>
+  <li><b>GitHub</b>, to check for and download updates.</li>
 </ul>
 
 <h2 id="without-mac">Without the Mac app</h2>
