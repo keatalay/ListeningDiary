@@ -4,6 +4,8 @@ Fermata (formerly Listening Diary) is a self-hosted diary of the albums you list
 records an album listen automatically when you play an album in Roon, and you can
 add listens by hand for vinyl, CDs, tapes and anything played outside Roon.
 
+Website and docs: [fermata.app](https://fermata.app)
+
 ## Install on a Mac (recommended)
 
 1. Download `Fermata-<version>-arm64.dmg` (Apple Silicon) or `Fermata-<version>-x64.dmg` (Intel) from the

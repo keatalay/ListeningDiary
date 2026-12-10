@@ -1,5 +1,5 @@
 # Publishes the website in site/ to GitHub Pages whenever it changes on main.
-# One-time setup: repository Settings > Pages > Source: "GitHub Actions".
+# One-time setup: Settings > Pages > Source "GitHub Actions", custom domain fermata.app.
 name: Website
 
 on:
