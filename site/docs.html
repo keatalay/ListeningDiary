@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docs · Fermata</title>
+<meta name="description" content="How to install and use Fermata, the listening diary for Roon and your record shelf.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="in">
+  <a class="brand" href="./"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M4,78 C4,36 25,18 50,18 C75,18 96,36 96,78 L84,78 C82,48 70,34 50,34 C30,34 18,48 16,78 Z"/><circle cx="50" cy="70" r="11"/></svg>Fermata</a>
+  <nav><a href="./#features">Features</a><a href="docs.html" aria-current="page">Docs</a><a href="./#download">Download</a><a href="https://github.com/keatalay/ListeningDiary">GitHub</a></nav>
+</div></header>
+
+<div class="docs">
+<aside>
+  <a href="#install">Install</a>
+  <a href="#roon">Connect to Roon</a>
+  <a href="#heard">Heard in Roon</a>
+  <a href="#add">Add a Listen</a>
+  <a href="#diary">Your diary</a>
+  <a href="#albums">Albums and listens</a>
+  <a href="#now-playing">Now Playing</a>
+  <a href="#discogs">Discogs</a>
+  <a href="#macs">More than one Mac</a>
+  <a href="#counting">What counts as a listen</a>
+  <a href="#updates">Updates</a>
+  <a href="#troubleshooting">Troubleshooting</a>
+  <a href="#privacy">Your data and privacy</a>
+  <a href="#without-mac">Without the Mac app</a>
+</aside>
+
+<article>
+<h1>Fermata docs</h1>
+<p>Fermata keeps a diary of the albums you listen to: the ones it notices in Roon, and the ones you add yourself.</p>
+
+<h2 id="install">Install</h2>
+<ol>
+  <li><a href="./#download">Download Fermata</a> for your Mac (Apple Silicon or Intel). It needs macOS 12 Monterey or later.</li>
+  <li>Open the .dmg and drag <b>Fermata</b> to Applications, then open it. Fermata is signed and notarized, so it opens like any other app.</li>
+  <li>When macOS asks whether Fermata may find devices on your local network, click <b>Allow</b>. That's how it finds your Roon Core.</li>
+</ol>
+<p>A fermata icon appears in the menu bar. Choose <b>Open Diary</b> to open the diary in its own window. On the Mac that keeps your diary it starts at login (turn that off with <b>Start at Login</b> in the menu), and it keeps running in the menu bar when you close the window.</p>
+<div class="note"><p>Install Fermata first on a Mac that's always on, such as a Mac mini or the Mac running Roon. That Mac keeps your diary; see <a href="#macs">More than one Mac</a>.</p></div>
+
+<h2 id="roon">Connect to Roon</h2>
+<p>In Roon, open <b>Settings › Extensions</b> and click <b>Enable</b> next to <b>Fermata</b>. The menu bar then shows “Connected to” and your Core's name.</p>
+<p>Fermata finds the Core on your network by itself; it doesn't need to run on the same Mac. If it can't find it (for example, the Core is on another subnet), choose <b>Advanced › Edit Settings</b> from the menu bar icon, set <code>"roonCore": "&lt;core-ip&gt;:9330"</code>, then quit and reopen Fermata.</p>
+
+<h2 id="heard">Heard in Roon</h2>
+<p>Roon can't tell which person in a household is listening, so albums Fermata notices in Roon don't go straight into the diary. They wait under <b>Heard in Roon</b>, with a count in the menu bar and a notification.</p>
+<figure><img src="img/heard-in-roon.jpg" alt="Heard in Roon with one album waiting." loading="lazy"></figure>
+<ul>
+  <li><b>Accept</b> puts the listen in your diary. <b>Reject</b> discards it.</li>
+  <li>An album appears as soon as it counts as a listen and keeps updating while it plays.</li>
+  <li>On the <b>Now Playing</b> page, <b>Add to Diary Now</b> accepts the album that's playing right away, even before it counts by itself.</li>
+</ul>
+
+<h2 id="add">Add a Listen</h2>
+<p>For records, CDs, tapes, the radio, a concert, or anything you played outside Roon: choose <b>Add a Listen</b> (<kbd>⌘N</kbd>).</p>
+<ol>
+  <li>Search for the album. Results come from your diary first, then from Discogs.</li>
+  <li>Pick the date, the time if you like, and the format.</li>
+  <li>For vinyl, CDs and cassettes you can pick the exact pressing from Discogs. Pressings already in your Discogs collection are marked.</li>
+  <li>Add where or how you listened (“friend's turntable”) and a note, then <b>Add Listen</b>.</li>
+</ol>
+<p>Can't find it? Choose <b>Type the album in yourself</b> and enter the artist, title, and optionally the year and genres (separate several with commas).</p>
+
+<h2 id="diary">Your diary</h2>
+<figure><img src="img/diary.jpg" alt="The diary." loading="lazy"></figure>
+<ul>
+  <li>Listens are grouped by month and day, newest first. Scroll for older ones, or jump to any year and month in the timeline on the right.</li>
+  <li>Search by artist or album, and filter by format or genre. Click a genre tag to see only that genre.</li>
+  <li>Long notes are cut to two lines; click one (or <b>Listen details</b>) to open that listen.</li>
+  <li>An album played more than once in a day shows as ×2, ×3…</li>
+  <li>Pages update by themselves when a listen is added, accepted or removed anywhere.</li>
+</ul>
+<p>Genres come from MusicBrainz, where listeners vote on them, so lesser-known albums may have none. Albums you type in yourself keep the genres you enter.</p>
+<p>Shortcuts: <kbd>⌘1</kbd> Diary, <kbd>⌘2</kbd> Heard in Roon, <kbd>⌘3</kbd> Add a Listen, <kbd>⌘4</kbd> Albums, <kbd>⌘5</kbd> Now Playing.</p>
+
+<h2 id="albums">Albums and listens</h2>
+<p><b>Albums</b> lists everything you've listened to, sorted by most recent, most played, artist or title. An album's page shows how often and since when you've listened to it, every listen with its format and notes, and the release details, track list and credits from MusicBrainz. Click the cover for a larger version.</p>
+<p>Each listen has its own page (<b>Details ›</b>). Notes save as you type, including on listens recorded from Roon. To remove a listen counted by mistake, use <b>Remove</b> on the album page or the listen page.</p>
+
+<h2 id="now-playing">Now Playing</h2>
+<p>While something plays in Roon, a Now Playing card sits at the top of the diary and in the header. Its page shows the cover, the current track and how long you've been listening, along with the album's details from MusicBrainz.</p>
+
+<h2 id="discogs">Discogs</h2>
+<p>Fermata uses Discogs to search for albums and their pressings. To add records to your Discogs collection or wantlist from Fermata, connect your account: choose <b>Discogs…</b> from the menu bar icon, then <b>Connect Discogs</b>, and sign in to Discogs in the window that opens.</p>
+<p>Your Discogs account is connected to the diary itself, so every Mac and device using the diary shares it. After that, album and listen pages offer <b>Add to Collection</b> and <b>Add to Wantlist</b>.</p>
+
+<h2 id="macs">More than one Mac</h2>
+<dl>
+  <dt>The diary Mac</dt>
+  <dd>Keeps your diary: the database, Roon tracking and the Discogs connection. Usually an always-on Mac. It doesn't have to be the Mac running Roon.</dd>
+  <dt>Connected Macs and devices</dt>
+  <dd>Open the diary Mac's diary. They track nothing themselves; everything they show comes from the diary Mac.</dd>
+</dl>
+<p>Install Fermata on another Mac and it finds the diary Mac on your network on first launch and offers to connect. Then pair it once:</p>
+<ol>
+  <li>On the diary Mac, choose <b>Pair a Device…</b> from the menu bar icon and click <b>Show a Pairing Code</b>.</li>
+  <li>Enter the 6-digit code on the other Mac when it asks. The code works once and lasts 10 minutes.</li>
+</ol>
+<p>Phones, tablets and other computers can use the diary in a browser too: open <code>http://&lt;diary-mac-name&gt;.local:8080</code> and pair the same way. Paired devices are listed on the <b>Devices</b> page, where you can remove one.</p>
+<p>To switch roles later, use <b>Advanced › Connect to a Different Diary Mac…</b> or <b>Make This Mac a Diary Mac…</b>.</p>
+
+<h2 id="counting">What counts as a listen</h2>
+<p>Fermata follows each Roon zone separately and counts only time spent playing.</p>
+<ul>
+  <li>Tracks from the same album in a row form a session. A session becomes a listen once it has played <b>3 tracks</b> (each for at least 30 seconds) or <b>15 minutes</b> in total. Shuffle, playlists and radio don't create listens.</li>
+  <li>A session ends when another album starts or after 30 minutes of silence.</li>
+  <li>Picking the same album up again in the same zone within 6 hours continues the same listen, so dinner or a restart doesn't split it. Starting it again from the first track after a full listen is a new listen.</li>
+  <li>Grouping or ungrouping zones in Roon mid-album doesn't split a listen.</li>
+</ul>
+
+<h2 id="updates">Updates</h2>
+<p>Fermata checks for updates and installs them itself; when one is ready, the menu offers <b>Restart to Update</b>. The diary's pages come from the diary Mac, so update it first to see new features. A connected Mac's menu tells you when the diary Mac is behind.</p>
+
+<h2 id="troubleshooting">Troubleshooting</h2>
+<dl>
+  <dt>Fermata can't find the Roon Core or the diary Mac</dt>
+  <dd>Open System Settings › Privacy &amp; Security › <b>Local Network</b> and make sure Fermata is switched on. Then see <a href="#roon">Connect to Roon</a> for setting the Core's address by hand.</dd>
+  <dt>Chrome or Firefox on another Mac can't open the diary, but Safari can</dt>
+  <dd>That browser needs local network access too: turn it on in the same Local Network list, then quit and reopen the browser.</dd>
+  <dt>Fermata doesn't appear in Roon's Extensions</dt>
+  <dd>Make sure Fermata is running (its icon is in the menu bar) and on the same network as the Core.</dd>
+  <dt>A connected Mac says it isn't paired</dt>
+  <dd>Choose <b>Pair This Mac…</b> from its menu bar icon and enter a new code from the diary Mac.</dd>
+  <dt>Something else</dt>
+  <dd>The log is under <b>Advanced › Open Log</b>. Questions and bug reports are welcome on <a href="https://github.com/keatalay/ListeningDiary/issues">GitHub</a>.</dd>
+</dl>
+
+<h2 id="privacy">Your data and privacy</h2>
+<p>There's no Fermata account and no Fermata server. Your diary is a database on the diary Mac, in <code>~/Library/Application Support/Fermata/</code> (Macs that used Fermata when it was called Listening Diary keep <code>~/Library/Application Support/Listening Diary/</code>). Time Machine backs it up.</p>
+<p>Fermata talks to your Roon Core on your network, and on the internet only to:</p>
+<ul>
+  <li>MusicBrainz and the Cover Art Archive, for album details, genres and covers;</li>
+  <li>Discogs, for album and pressing search, and your collection and wantlist if you connect your account;</li>
+  <li>GitHub, to check for and download updates.</li>
+</ul>
+
+<h2 id="without-mac">Without the Mac app</h2>
+<p>Fermata also runs on Linux (a NAS, a Raspberry Pi, a home server) with Node.js or Docker, and you use it in a browser. See the <a href="https://github.com/keatalay/ListeningDiary#run-without-the-mac-app">instructions on GitHub</a>.</p>
+</article>
+</div>
+
+<footer>
+  <div class="row"><a href="./">Home</a><a href="https://github.com/keatalay/ListeningDiary">Source on GitHub</a><a href="https://github.com/keatalay/ListeningDiary/releases">Releases</a><a href="https://github.com/keatalay/ListeningDiary/blob/main/LICENSE">MIT License</a></div>
+  <p>Fermata is not affiliated with, sponsored or endorsed by Roon Labs. Roon is a trademark of its owner.</p>
+  <p>This application uses Discogs’ API but is not affiliated with, sponsored or endorsed by Discogs. ‘Discogs’ is a trademark of Zink Media, LLC. Album details come from MusicBrainz.</p>
+</footer>
+</body>
+</html>

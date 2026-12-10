@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fermata · A diary of the albums you listen to</title>
+<meta name="description" content="Fermata keeps a diary of the albums you play in Roon and the records you spin yourself. Free, open source, and it runs on your own Mac.">
+<meta property="og:title" content="Fermata">
+<meta property="og:description" content="A diary of the albums you listen to, kept on your own Mac.">
+<meta property="og:image" content="img/diary.jpg">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="in">
+  <a class="brand" href="./"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M4,78 C4,36 25,18 50,18 C75,18 96,36 96,78 L84,78 C82,48 70,34 50,34 C30,34 18,48 16,78 Z"/><circle cx="50" cy="70" r="11"/></svg>Fermata</a>
+  <nav><a href="#features">Features</a><a href="docs.html">Docs</a><a href="#download">Download</a><a href="https://github.com/keatalay/ListeningDiary">GitHub</a></nav>
+</div></header>
+
+<main>
+<section class="hero">
+  <img class="icon" src="img/icon.png" alt="">
+  <h1>A diary of the albums you listen to.</h1>
+  <p class="lede">Fermata notices the albums you play in Roon and keeps them in a diary on your own Mac, together with the records, CDs and tapes you add yourself. Every listen, with the date, the format and your notes.</p>
+  <div class="cta">
+    <a class="btn" data-dmg="arm64" href="https://github.com/keatalay/ListeningDiary/releases/latest"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a1 1 0 0 1 1 1v9.6l3.3-3.3a1 1 0 1 1 1.4 1.4l-5 5a1 1 0 0 1-1.4 0l-5-5a1 1 0 1 1 1.4-1.4l3.3 3.3V4a1 1 0 0 1 1-1zM5 19h14a1 1 0 1 1 0 2H5a1 1 0 1 1 0-2z"/></svg>Download for Mac</a>
+    <a class="btn secondary" href="docs.html">Read the docs</a>
+  </div>
+  <p class="fine"><span data-version>Free and open source</span> · Apple Silicon (<a data-dmg="x64" href="https://github.com/keatalay/ListeningDiary/releases/latest">Intel version</a>) · macOS 12 or later</p>
+</section>
+
+<div class="shot"><img src="img/diary.jpg" alt="The Fermata diary: Now Playing at the top, then listens grouped by day with genre tags and notes, and a month timeline on the right." width="2400" height="1600"></div>
+
+<section class="block" id="features">
+  <h2>Listening, written down</h2>
+  <p class="sub">A fermata tells a musician to hold the note a little longer. Fermata holds on to your listening: what you played, when, how, and what you thought of it.</p>
+  <div class="features">
+    <div class="feature"><div class="k">Automatic</div><h3>Notices what you play in Roon</h3><p>Fermata runs as a Roon extension. Play an album for three tracks or fifteen minutes and it counts. Shuffle and playlists don't. Breaks don't split a listen.</p></div>
+    <div class="feature"><div class="k">Your call</div><h3>Heard in Roon</h3><p>Roon can't tell who's listening, so albums from Roon wait in Heard in Roon. Accept the ones that were you; the rest are discarded.</p></div>
+    <div class="feature"><div class="k">Every format</div><h3>Vinyl, CDs, tapes, the radio</h3><p>Add a listen in seconds. Search Discogs and pick the exact pressing on your shelf, or type the album in yourself.</p></div>
+    <div class="feature"><div class="k">Notes</div><h3>Remember how it sounded</h3><p>Write a note on any listen, including the ones Fermata picked up from Roon. Album pages bring every listen of a record together.</p></div>
+    <div class="feature"><div class="k">Explore</div><h3>Years of listening, easy to browse</h3><p>Search, filter by format or genre, jump to any month, and see what you play most. Release details, track lists and credits come from MusicBrainz.</p></div>
+    <div class="feature"><div class="k">Private</div><h3>Kept at home, on your Mac</h3><p>No account and no cloud. Your diary lives on one Mac; your other Macs and phones pair with it on your home network.</p></div>
+  </div>
+</section>
+
+<section class="block" id="tour">
+  <h2>A closer look</h2>
+  <p class="sub">The app opens in its own window and lives in your menu bar.</p>
+  <div class="gallery">
+    <figure><img src="img/album.jpg" alt="An album page with genre tags, listen counts and every listen with notes." loading="lazy" width="2400" height="1450"><figcaption>Every listen of an album, with formats, notes and the time spent with it.</figcaption></figure>
+    <figure><img src="img/now-playing.jpg" alt="The Now Playing page showing the current track and an Add to Diary Now button." loading="lazy" width="2400" height="1600"><figcaption>Now Playing follows Roon live. Add the album to your diary straight away if you like.</figcaption></figure>
+    <figure><img src="img/add.jpg" alt="The Add a Listen form." loading="lazy" width="2400" height="1600"><figcaption>Add a Listen for anything played outside Roon, down to the pressing.</figcaption></figure>
+    <figure><img src="img/heard-in-roon.jpg" alt="Heard in Roon with an album waiting to be accepted or rejected." loading="lazy" width="2400" height="560"><figcaption>Heard in Roon: you decide what goes in the diary.</figcaption></figure>
+  </div>
+</section>
+
+<section class="block" id="start">
+  <h2>Up and running in a few minutes</h2>
+  <p class="sub">Install Fermata on the Mac that's always on, such as the one running Roon. <a href="docs.html#install">Full instructions</a>.</p>
+  <ol class="steps">
+    <li><b>Download and install.</b> Drag Fermata to Applications and open it. It updates itself from then on.</li>
+    <li><b>Allow local network access</b> when macOS asks, so Fermata can find your Roon Core.</li>
+    <li><b>Enable Fermata in Roon</b> under Settings › Extensions.</li>
+    <li><b>Play an album.</b> It shows up in Heard in Roon as soon as it counts as a listen.</li>
+  </ol>
+</section>
+
+<section class="block" id="download">
+  <div class="download">
+    <h2>Download Fermata</h2>
+    <p class="fine" style="margin-bottom:26px"><span data-version>Latest version</span> · free and open source (MIT) · signed and notarized for macOS</p>
+    <div class="cta" style="margin-top:0">
+      <a class="btn" data-dmg="arm64" href="https://github.com/keatalay/ListeningDiary/releases/latest">Mac with Apple Silicon</a>
+      <a class="btn secondary" data-dmg="x64" href="https://github.com/keatalay/ListeningDiary/releases/latest">Mac with Intel</a>
+    </div>
+    <p class="fine">Needs macOS 12 or later. Automatic tracking needs Roon; adding listens yourself works without it. Prefer Linux or Docker? <a href="docs.html#without-mac">Run it from source</a>.</p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="row"><a href="docs.html">Docs</a><a href="https://github.com/keatalay/ListeningDiary">Source on GitHub</a><a href="https://github.com/keatalay/ListeningDiary/releases">Releases</a><a href="https://github.com/keatalay/ListeningDiary/blob/main/LICENSE">MIT License</a></div>
+  <p>Fermata is not affiliated with, sponsored or endorsed by Roon Labs. Roon is a trademark of its owner.</p>
+  <p>This application uses Discogs’ API but is not affiliated with, sponsored or endorsed by Discogs. ‘Discogs’ is a trademark of Zink Media, LLC. Album details come from MusicBrainz.</p>
+</footer>
+<script src="download.js" defer></script>
+</body>
+</html>
