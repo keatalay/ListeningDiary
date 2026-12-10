@@ -60,7 +60,7 @@ function render(list) {
         : el('p', {}, el('button', { class: 'btn', id: 'save', onclick: () => saveNow(p) }, 'Add to Diary Now'),
             el('span', { class: 'meta', style: 'margin-left:12px' }, p.saved_listen_id
               ? el('span', {}, 'It’s waiting in ', el('a', { href: '/review' }, 'Heard in Roon'), '; this accepts it.')
-              : 'It isn’t long enough to be counted by itself yet.')),
+              : 'Not enough time elapsed to count automatically.')),
       p.album_id ? el('p', {}, el('a', { href: '/album/' + p.album_id }, 'Your listens of this album ›')) : null)));
   tick();
   loadInfo(p);
