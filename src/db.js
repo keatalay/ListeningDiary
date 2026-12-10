@@ -141,7 +141,7 @@ function insertListen(db, l) {
 // taken from the last row of the previous page, or forward (newer) with
 // (after, afterId) from the first row. q matches artist/album words; format
 // is a listen format id ('roon', 'vinyl', ...).
-function listListens(db, { limit = 200, before = null, beforeId = null, after = null, afterId = null, status = 'accepted', q = null, format = null, albumId = null } = {}) {
+function listListens(db, { limit = 200, before = null, beforeId = null, after = null, afterId = null, status = 'accepted', q = null, format = null, genre = null, albumId = null } = {}) {
   const where = ['l.status = @status'];
   const p = { status, limit };
   if (after) {
@@ -155,13 +155,28 @@ function listListens(db, { limit = 200, before = null, beforeId = null, after = 
     else where.push('l.listened_at < @before');
   }
   if (format) { p.format = format; where.push('l.format = @format'); }
+  where.push(...genreWhere(genre, p));
   if (albumId != null) { p.albumId = Number(albumId); where.push('l.album_id = @albumId'); }
   where.push(...searchWhere(q, p));
-  const rows = db.prepare(`SELECT l.*, a.title AS album_title, a.artist AS album_artist, a.year, a.artwork_url
+  const rows = db.prepare(`SELECT l.*, a.title AS album_title, a.artist AS album_artist, a.year, a.artwork_url, a.genres
     FROM listens l JOIN albums a ON a.id = l.album_id
     WHERE ${where.join(' AND ')}
     ORDER BY l.listened_at ${after ? 'ASC' : 'DESC'}, l.id ${after ? 'ASC' : 'DESC'} LIMIT @limit`).all(p);
   return after ? rows.reverse() : rows;
+}
+
+function genreWhere(genre, p) {
+  if (!genre) return [];
+  p.genre = String(genre).toLowerCase();
+  return ['EXISTS (SELECT 1 FROM json_each(a.genres) WHERE value = @genre)'];
+}
+
+// Genres across the diary with how many albums have each, most common first.
+function listGenres(db, { status = 'accepted' } = {}) {
+  return db.prepare(`SELECT g.value AS genre, COUNT(DISTINCT a.id) AS albums
+    FROM albums a, json_each(a.genres) g
+    WHERE a.genres IS NOT NULL AND EXISTS (SELECT 1 FROM listens l WHERE l.album_id = a.id AND l.status = @status)
+    GROUP BY g.value ORDER BY albums DESC, g.value`).all({ status });
 }
 
 // Every word of q must appear in the album's normalized artist or title.
@@ -172,10 +187,11 @@ function searchWhere(q, p) {
 
 // Month by month listen counts ('YYYY-MM', local time of this machine), for
 // jumping around years of history. Same filters as listListens.
-function listenMonths(db, { status = 'accepted', q = null, format = null } = {}) {
+function listenMonths(db, { status = 'accepted', q = null, format = null, genre = null } = {}) {
   const p = { status };
   const where = ['l.status = @status'];
   if (format) { p.format = format; where.push('l.format = @format'); }
+  where.push(...genreWhere(genre, p));
   where.push(...searchWhere(q, p));
   return db.prepare(`SELECT CASE WHEN length(l.listened_at) = 10 THEN substr(l.listened_at, 1, 7)
         ELSE strftime('%Y-%m', l.listened_at, 'localtime') END AS month, COUNT(*) AS count
@@ -240,4 +256,4 @@ function rejectListens(db, ids = null) {
   })();
 }
 
-module.exports = { openDb, upsertAlbum, insertListen, listListens, listenMonths, listAlbums, albumDetail, countPending, acceptListens, rejectListens, normalize, matchKey };
+module.exports = { openDb, upsertAlbum, insertListen, listListens, listenMonths, listGenres, listAlbums, albumDetail, countPending, acceptListens, rejectListens, normalize, matchKey };

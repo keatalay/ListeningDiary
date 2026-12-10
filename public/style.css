@@ -266,3 +266,10 @@ main.pair label { font-weight: 600; margin-top: 10px; }
 .note-link:hover { border-left-color: var(--accent); background: var(--hover); }
 .note-link:hover .notes { color: var(--fg); }
 .note-link:focus-visible { outline: 2px solid var(--accent-soft); }
+
+/* Diary: Now Playing sits apart from the diary below it */
+#now:not([hidden]) { margin-bottom: 36px; }
+.diary-title { font-size: 1.5rem; margin: 8px 0 0; }
+.genre-tag { display: inline-block; margin-left: 8px; padding: 0 8px; font-size: 0.78rem; line-height: 1.6; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; cursor: pointer; vertical-align: 1px; }
+.genre-tag:hover { color: var(--fg); border-color: var(--accent); }
+#genre { max-width: 220px; }

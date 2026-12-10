@@ -28,6 +28,9 @@
   };
 
   LD.FORMAT_LABEL = { roon: 'Roon', vinyl: 'Vinyl', cd: 'CD', cassette: 'Cassette', streaming: 'Streaming', digital_file: 'Digital file', radio: 'Radio', live: 'Live', other: 'Other' };
+  // MusicBrainz genres are lower case ("hard bop"); show them in Title Case.
+  const GENRE_SPECIAL = { 'r&b': 'R&B', 'edm': 'EDM', 'idm': 'IDM', 'uk garage': 'UK Garage', 'j-pop': 'J-Pop', 'k-pop': 'K-Pop', 'dj mix': 'DJ Mix' };
+  LD.genreLabel = g => GENRE_SPECIAL[g] || String(g).replace(/(^|[\s\-\/(])([a-z])/g, (m, a, b) => a + b.toUpperCase());
   LD.formatLabel = l => LD.FORMAT_LABEL[l.format] || l.format || (l.source === 'roon' ? 'Roon' : 'Manual');
 
   // Date-only manual entries ('YYYY-MM-DD') have no time; keep them on their own calendar day.
@@ -100,7 +103,7 @@
   }
 
   // ---- Header -----------------------------------------------------------------
-  const PAGES = [['/', 'Diary'], ['/albums', 'Albums'], ['/review', 'To Review'], ['/add', 'Add a Listen']];
+  const PAGES = [['/', 'Diary'], ['/albums', 'Albums'], ['/review', 'Heard in Roon'], ['/add', 'Add a Listen']];
   function renderHeader() {
     const top = document.getElementById('top');
     if (!top) return;

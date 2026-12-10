@@ -85,3 +85,20 @@ test('listen detail and editing notes on a Roon listen', () => withServer(async 
   assert.equal((await patch({ notes: '' })).notes, null);
   assert.ok(Array.isArray(await get('/api/listens/months')));
 }));
+
+test('genre filter and genre list', () => withServer(async ({ db, get }) => {
+  add(db, 'Chant', 'Donald Byrd', '2026-12-09T10:00:00.000Z');
+  add(db, 'Nevermind', 'Nirvana', '2026-12-08T10:00:00.000Z');
+  add(db, 'Lost in Geneva', 'Kris Davis', '2026-12-07T10:00:00.000Z');
+  const id = t => db.prepare('SELECT id FROM albums WHERE title = ?').get(t).id;
+  db.prepare('UPDATE albums SET genres = ? WHERE id = ?').run('["hard bop","jazz"]', id('Chant'));
+  db.prepare('UPDATE albums SET genres = ? WHERE id = ?').run('["grunge","rock"]', id('Nevermind'));
+  db.prepare('UPDATE albums SET genres = ? WHERE id = ?').run('["jazz"]', id('Lost in Geneva'));
+  const jazz = await get('/api/listens?genre=Jazz');
+  assert.deepEqual(jazz.map(l => l.album_title), ['Chant', 'Lost in Geneva']);
+  assert.equal(jazz[0].genres, '["hard bop","jazz"]');
+  assert.deepEqual((await get('/api/listens/months?genre=rock')).map(m => m.count), [1]);
+  const gs = await get('/api/genres');
+  assert.deepEqual(gs[0], { genre: 'jazz', albums: 2 });
+  assert.equal(gs.length, 4);
+}));

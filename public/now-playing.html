@@ -58,7 +58,7 @@ function render(list) {
         ? el('p', {}, el('span', { class: 'badge', style: 'margin-left:0' }, '✓ In your diary'), ' ', el('a', { href: '/listen/' + p.saved_listen_id }, 'Add notes ›'))
         : el('p', {}, el('button', { class: 'btn', id: 'save', onclick: () => saveNow(p) }, 'Add to Diary Now'),
             el('span', { class: 'meta', style: 'margin-left:12px' }, p.saved_listen_id
-              ? el('span', {}, 'It’s waiting in ', el('a', { href: '/review' }, 'To Review'), '; this accepts it.')
+              ? el('span', {}, 'It’s waiting in ', el('a', { href: '/review' }, 'Heard in Roon'), '; this accepts it.')
               : 'It isn’t long enough to be counted by itself yet.')),
       p.album_id ? el('p', {}, el('a', { href: '/album/' + p.album_id }, 'Your listens of this album ›')) : null)));
   tick();

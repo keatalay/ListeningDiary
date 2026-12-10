@@ -93,7 +93,7 @@ function pending() { return status.pending_review || 0; }
 
 function notifyPending(body) {
   if (!Notification.isSupported()) return;
-  const n = new Notification({ title: 'Listen to review', body, silent: true });
+  const n = new Notification({ title: 'Heard in Roon', body, silent: true });
   n.on('click', () => openWindow('/review'));
   n.show();
 }
@@ -115,7 +115,7 @@ async function chooseDiary({ found, intro, allowHere = true }) {
   const buttons = [...found.map(f => `Use ${f.name.replace(/^Listening Diary on /, '')}`), ...(allowHere ? ['Keep a Separate Diary Here'] : []), 'Cancel'];
   const { response } = await dialog.showMessageBox({
     type: 'question', message: intro, buttons, defaultId: 0, cancelId: buttons.length - 1,
-    detail: 'Using it shows that diary here, with the same review queue and history. A separate diary on this Mac would also track Roon, so every listen would be recorded twice.',
+    detail: 'Using it shows that diary here, with the same Heard in Roon list and history. A separate diary on this Mac would also track Roon, so every listen would be recorded twice.',
   });
   if (response < found.length) return { name: found[response].name, url: found[response].url };
   if (allowHere && response === found.length) return 'here';
@@ -129,7 +129,7 @@ function buildMenu() {
   const menu = Menu.buildFromTemplate([
     ...statusLines().map(label => ({ label: label.length > 70 ? label.slice(0, 69) + '…' : label, enabled: false })),
     { type: 'separator' },
-    ...(pending() > 0 ? [{ label: `Review ${pending()} Listen${pending() === 1 ? '' : 's'}…`, click: () => openWindow('/review') }] : []),
+    ...(pending() > 0 ? [{ label: `Heard in Roon (${pending()})…`, click: () => openWindow('/review') }] : []),
     ...((status.in_progress || []).length ? [{ label: 'Now Playing…', enabled: !!url && reachable, click: () => openWindow('/now-playing') }] : []),
     { label: 'Open Diary', enabled: !!url && reachable, click: () => openWindow('/') },
     { label: 'Add a Listen…', enabled: !!url && reachable, click: () => openWindow('/add') },
@@ -230,7 +230,7 @@ function refreshMenu() {
   if (mode === 'server' && diary) { try { status = localStatus(); } catch (e) { log('[app] status failed', e); } }
   const n = pending();
   tray.setTitle(n > 0 ? String(n) : '');
-  tray.setToolTip(n > 0 ? `Listening Diary: ${n} to review` : 'Listening Diary');
+  tray.setToolTip(n > 0 ? `Listening Diary: ${n} heard in Roon` : 'Listening Diary');
   if (!menuOpen) tray.setContextMenu(buildMenu());
 }
 
@@ -320,7 +320,7 @@ function buildAppMenu() {
     { role: 'editMenu' },
     { label: 'View', submenu: [
       { label: 'Diary', accelerator: 'CmdOrCtrl+1', click: nav('/') },
-      { label: 'To Review', accelerator: 'CmdOrCtrl+2', click: nav('/review') },
+      { label: 'Heard in Roon', accelerator: 'CmdOrCtrl+2', click: nav('/review') },
       { label: 'Add a Listen', accelerator: 'CmdOrCtrl+3', click: nav('/add') },
       { label: 'Albums', accelerator: 'CmdOrCtrl+4', click: nav('/albums') },
       { label: 'Now Playing', accelerator: 'CmdOrCtrl+5', click: nav('/now-playing') },
@@ -389,7 +389,7 @@ async function startClient(settings) {
       failures = 0;
       if (before.reachable && status.pending_review > (before.pending_review || 0)) {
         const k = status.pending_review - before.pending_review;
-        notifyPending(k === 1 ? 'A new album is waiting for review' : `${k} new albums are waiting for review`);
+        notifyPending(k === 1 ? 'A new album is waiting in Heard in Roon' : `${k} new albums are waiting in Heard in Roon`);
       }
       // Back online: reload the window if it was showing the offline page.
       if (win && !win.isDestroyed() && win.__offline) { const u = win.__offline; win.__offline = null; win.loadURL(u.startsWith(url) ? u : url + '/'); }

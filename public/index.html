@@ -13,10 +13,14 @@
 <main>
   <p id="status" class="muted"></p>
   <section id="now" aria-label="Now Playing" hidden></section>
+  <h1 class="diary-title" id="diary-title">Your Diary</h1>
   <div class="toolbar">
     <input id="q" type="search" placeholder="Search artist or album" aria-label="Search the diary" autocomplete="off">
     <select id="format" aria-label="Format">
       <option value="">All formats</option>
+    </select>
+    <select id="genre" aria-label="Genre">
+      <option value="">All genres</option>
     </select>
     <select id="jump" aria-label="Jump to month"><option value="">Jump to…</option></select>
   </div>
@@ -53,7 +57,7 @@ function renderNow(list) {
         el('div', { class: 'artist muted' }, p.album_artist),
         p.track ? el('div', { class: 'track' }, '♪ ', p.track) : null,
         p.track_length ? el('div', { class: 'progress' }, bar) : null),
-      el('div', { style: 'text-align:right;flex:none' }, timer, el('div', { class: 'meta' }, p.saved_status === 'accepted' ? 'in your diary' : p.saved_listen_id ? 'in To Review' : 'listening')),
+      el('div', { style: 'text-align:right;flex:none' }, timer, el('div', { class: 'meta' }, p.saved_status === 'accepted' ? 'in your diary' : p.saved_listen_id ? 'heard in Roon' : 'listening')),
       el('span', { class: 'chev', 'aria-hidden': 'true' }, '›'));
   }));
   now.hidden = list.length === 0;
@@ -81,11 +85,12 @@ LD.on('status', s => {
 // ---- Diary list ---------------------------------------------------------------
 // items: listens loaded so far, newest first. anchor: when jumped to a month,
 // the ISO time the list starts before (so newer ones aren't loaded yet).
-const state = { items: [], anchor: null, hasOlder: true, hasNewer: false, loading: false, q: '', format: '' };
+const state = { items: [], anchor: null, hasOlder: true, hasNewer: false, loading: false, q: '', format: '', genre: '' };
 const params = extra => {
   const p = new URLSearchParams({ limit: PAGE, ...extra });
   if (state.q) p.set('q', state.q);
   if (state.format) p.set('format', state.format);
+  if (state.genre) p.set('genre', state.genre);
   return p;
 };
 const monthKey = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
@@ -128,9 +133,9 @@ function render() {
   $('newer').hidden = !state.hasNewer;
   $('older-status').textContent = state.hasOlder ? '' : (state.items.length > 20 ? 'That’s everything.' : '');
   if (!state.items.length) {
-    root.replaceChildren(el('p', { class: 'empty muted' }, state.q || state.format
+    root.replaceChildren(el('p', { class: 'empty muted' }, state.q || state.format || state.genre
       ? 'No listens match.'
-      : 'No listens yet. Albums you play in Roon appear under “To Review” first; you can also add one by hand.'));
+      : 'No listens yet. Albums you play in Roon appear under “Heard in Roon” first; you can also add one by hand.'));
     return;
   }
   // month -> day -> album (several listens of one album on one day are one row with ×N)
@@ -171,9 +176,18 @@ function row(l) {
     el('div', { class: 'info' },
       el('div', { class: 'title' }, l.album_title, l.year ? el('span', { class: 'muted' }, ` (${l.year})`) : null,
         n > 1 ? el('span', { class: 'repeat', title: `Listened ${n} times this day` }, `×${n}`) : null),
-      el('div', { class: 'artist' }, l.album_artist),
+      el('div', { class: 'artist' }, l.album_artist, ...genreTags(l)),
       el('div', { class: 'meta' }, meta),
       ...l.repeats.filter(r => r.notes).map(noteLink))));
+}
+
+// The album's top genres; clicking one filters the diary by it.
+function genreTags(l) {
+  let gs = [];
+  try { gs = JSON.parse(l.genres || '[]').slice(0, 2); } catch { /* none */ }
+  return gs.map(g => el('span', { class: 'genre-tag', role: 'button', tabindex: '0', title: `Show only ${LD.genreLabel(g)}`,
+    onclick: e => { e.preventDefault(); e.stopPropagation(); setGenre(g); },
+    onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); setGenre(g); } } }, LD.genreLabel(g)));
 }
 
 // A listen's note, cut to two lines; it opens that listen's page (the row
@@ -251,6 +265,29 @@ $('q').addEventListener('input', () => {
   qTimer = setTimeout(() => { state.q = $('q').value.trim(); state.anchor = null; reload(); loadMonths(); }, 250);
 });
 $('format').onchange = () => { state.format = $('format').value; state.anchor = null; reload(); loadMonths(); };
+// Genres from MusicBrainz, filled in as albums are looked up in the background.
+let genresLoaded = new Set();
+function loadGenres() {
+  return LD.api('/api/genres').then(gs => {
+    const fresh = gs.filter(g => !genresLoaded.has(g.genre));
+    if (!fresh.length && genresLoaded.size === gs.length) return;
+    genresLoaded = new Set(gs.map(g => g.genre));
+    const cur = $('genre').value;
+    $('genre').replaceChildren(el('option', { value: '' }, 'All genres'),
+      ...gs.map(g => el('option', { value: g.genre }, `${LD.genreLabel(g.genre)} (${g.albums})`)));
+    $('genre').value = cur;
+    $('genre').hidden = !gs.length;
+  }).catch(() => {});
+}
+function setGenre(g) {
+  if (g && !genresLoaded.has(g)) $('genre').append(el('option', { value: g }, LD.genreLabel(g)));
+  $('genre').value = g; state.genre = g; state.anchor = null; reload(); loadMonths();
+  $('diary-title').scrollIntoView({ block: 'start' });
+}
+$('genre').hidden = true;
+$('genre').onchange = () => setGenre($('genre').value);
+loadGenres();
+LD.on('changed', loadGenres);
 $('newer-btn').onclick = loadNewer;
 $('latest-btn').onclick = () => { state.anchor = null; reload(); window.scrollTo({ top: 0 }); };
 

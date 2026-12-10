@@ -19,7 +19,7 @@ add listens by hand for vinyl, CDs, tapes and anything played outside Roon.
 A record icon appears in the menu bar. From there: **Open Diary** and **Add a Listen…** open
 the diary in its own window, **Start at Login** (on by default), and **Advanced** for the data
 folder, log and settings. While the window is open the app also shows in the Dock and Cmd-Tab;
-closing the window leaves it running in the menu bar. Shortcuts: ⌘1 diary, ⌘2 to review, ⌘3 / ⌘N add a listen.
+closing the window leaves it running in the menu bar. Shortcuts: ⌘1 diary, ⌘2 Heard in Roon, ⌘3 / ⌘N add a listen.
 
 **Review queue.** Roon can't tell which household member is listening, so albums detected in
 Roon don't go straight into the diary. They wait under **To review** (the number next to the
@@ -89,7 +89,7 @@ Colima on a Mac, containers can't discover the Core, so copy `.env.example` to `
 - **Albums**: everything you've listened to, by most recent, most played, artist or title.
   Click any album (here or in the diary) for its page: every listen of it with format,
   time, Roon zone, tracks heard and notes, plus the MusicBrainz details.
-- **To Review** and **Add a Listen** as before. Each listen has its own page (click it on
+- **Heard in Roon** and **Add a Listen** as before. Each listen has its own page (click it on
   the album page) where notes can be added, including to listens recorded from Roon.
 - MusicBrainz details are fetched in the background as soon as an album plays or a
   listen is saved, plus a slow sweep through the library, and kept in the database. Busy
@@ -119,7 +119,7 @@ Consecutive tracks from the same album in a zone form a session; it ends when a 
 from another album starts or after 30 minutes with nothing playing. A session is saved
 as a listen if it played **3 or more tracks** (each for at least 30 seconds) **or 15+ minutes**
 in total. Shuffled libraries, playlists and radio therefore don't create listens.
-A listen lands in To Review as soon as it qualifies, and keeps updating while the album plays.
+A listen lands in Heard in Roon as soon as it qualifies, and keeps updating while the album plays.
 
 One play-through is one listen, even with long breaks: picking the album up again in the
 same zone within 6 hours (after dinner, after a restart) continues the same listen, and a

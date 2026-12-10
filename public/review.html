@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>To Review · Listening Diary</title>
+<title>Heard in Roon · Listening Diary</title>
 <link rel="stylesheet" href="/style.css">
 <script src="/common.js" defer></script>
 </head>
 <body>
 <header id="top"></header>
 <main>
-  <h1 style="margin-top:24px">To Review</h1>
+  <h1 style="margin-top:24px">Heard in Roon</h1>
   <p class="muted lede">Albums played in Roon wait here. Accept the ones that were you and they go into the diary; reject the rest and they're deleted.</p>
   <div class="bulk" id="bulk" hidden>
     <button class="btn" id="accept-all">Accept all</button>
@@ -41,7 +41,7 @@ async function load() {
   const items = await fetch('/api/review').then(r => r.json());
   const root = document.getElementById('queue');
   setCount(items.length);
-  if (!items.length) { root.replaceChildren(el('p', { class: 'empty muted' }, 'Nothing to review. New albums played in Roon will show up here.')); return; }
+  if (!items.length) { root.replaceChildren(el('p', { class: 'empty muted' }, 'Nothing new. Albums you play in Roon show up here, and you choose which go in your diary.')); return; }
   root.replaceChildren(el('ul', { class: 'listens' }, ...items.map(l => {
     const art = LD.cover(l.artwork_url, 120);
     const meta = [
@@ -76,7 +76,7 @@ async function load() {
 
 document.getElementById('accept-all').onclick = async () => { await post('/api/review/accept', { all: true }); load(); };
 document.getElementById('reject-all').onclick = async () => {
-  if (confirm('Reject and delete every listen waiting for review?')) { await post('/api/review/reject', { all: true }); load(); }
+  if (confirm('Discard every listen in Heard in Roon?')) { await post('/api/review/reject', { all: true }); load(); }
 };
 
 // New listens arrive (or another window accepted some): refresh.

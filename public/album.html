@@ -101,7 +101,7 @@ function renderHistory() {
     return el('li', {},
       el('div', { class: 'head' },
         el('div', {}, el('a', { class: 'when', href: '/listen/' + l.id }, LD.fmtWhen(l.listened_at)),
-          l.status === 'pending' ? el('a', { class: 'badge', href: '/review' }, 'waiting for review') : null),
+          l.status === 'pending' ? el('a', { class: 'badge', href: '/review' }, 'Not in diary yet') : null),
         el('span', {}, el('a', { href: '/listen/' + l.id, style: 'margin-right:16px;font-size:0.9rem' }, 'Details ›'), remove)),
       el('div', { class: 'meta' }, facts),
       noteBox(l),

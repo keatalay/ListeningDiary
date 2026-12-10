@@ -122,18 +122,32 @@ async function fetchInfo({ artist, title, mbid }, opts) {
   return rel ? summarizeRelease(rg, rel) : null;
 }
 
+// Keep albums.genres (used by the diary's genre filter) in step with the
+// lookup. Lookups that found nothing leave it unknown, so a later find counts.
+function saveGenres(db, albumId, info) {
+  if (!info) return;
+  const json = JSON.stringify((info.genres || []).map(g => String(g).toLowerCase()));
+  try { db.prepare('UPDATE albums SET genres = ? WHERE id = ? AND genres IS NOT ?').run(json, albumId, json); }
+  catch { /* older schema */ }
+}
+
 // Cached lookup. album: {artist, title, mbid?, id?}. Remembers the release
 // group on the album row (when id is given) so later lookups go straight to it.
 async function albumInfo(db, album, opts = {}) {
   const key = album.mbid ? 'rg:' + album.mbid : 'q:' + matchKey(album.artist, cleanTitle(album.title));
   const row = db.prepare('SELECT data, fetched_at FROM mb_cache WHERE key = ?').get(key);
-  if (row && (row.data || Date.now() - Date.parse(row.fetched_at) < MISS_TTL_MS)) return row.data ? JSON.parse(row.data) : null;
+  if (row && (row.data || Date.now() - Date.parse(row.fetched_at) < MISS_TTL_MS)) {
+    const info = row.data ? JSON.parse(row.data) : null;
+    if (album.id) saveGenres(db, album.id, info);
+    return info;
+  }
   if (opts.cacheOnly) return undefined;
   if (inflight.has(key)) return inflight.get(key);
   const p = (async () => {
     const info = await fetchInfo(album, opts);
     db.prepare(`INSERT INTO mb_cache (key, data) VALUES (?, ?)
       ON CONFLICT(key) DO UPDATE SET data = excluded.data, fetched_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')`).run(key, info ? JSON.stringify(info) : null);
+    if (album.id) saveGenres(db, album.id, info);
     if (info && album.id) {
       db.prepare('UPDATE albums SET musicbrainz_release_group_id = COALESCE(musicbrainz_release_group_id, ?), year = COALESCE(year, ?) WHERE id = ?')
         .run(info.release_group_id, info.first_release_date ? parseInt(info.first_release_date, 10) || null : null, album.id);

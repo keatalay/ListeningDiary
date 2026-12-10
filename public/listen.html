@@ -66,7 +66,7 @@ async function load() {
       el('h1', {}, LD.fmtWhen(l.listened_at)),
       el('div', { class: 'title' }, el('a', { href: '/album/' + l.album_id }, l.album_title)),
       el('div', { class: 'muted' }, l.album_artist),
-      l.status === 'pending' ? el('a', { class: 'badge', href: '/review', style: 'margin-left:0' }, 'waiting for review') : null)));
+      l.status === 'pending' ? el('a', { class: 'badge', href: '/review', style: 'margin-left:0' }, 'Not in diary yet') : null)));
   const facts = [
     ['Format', LD.formatLabel(l)],
     ['Pressing', l.edition ? el('a', { href: 'https://www.discogs.com/release/' + l.discogs_release_id, target: '_blank', rel: 'noopener' }, l.edition + ' ↗') : null],

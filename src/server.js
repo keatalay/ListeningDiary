@@ -2,7 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const express = require('express');
-const { listListens, listenMonths, listAlbums, albumDetail, countPending, acceptListens, rejectListens } = require('./db');
+const { listListens, listenMonths, listGenres, listAlbums, albumDetail, countPending, acceptListens, rejectListens } = require('./db');
 const { albumInfo } = require('./mbinfo');
 
 const PAGES = path.join(__dirname, '..', 'public');
@@ -68,15 +68,16 @@ function createServer(ctx) {
   const listFilters = q => ({
     before: q.before || null, beforeId: q.before_id != null && q.before_id !== '' ? Number(q.before_id) : null,
     after: q.after || null, afterId: q.after_id != null && q.after_id !== '' ? Number(q.after_id) : null,
-    q: q.q || null, format: q.format || null,
+    q: q.q || null, format: q.format || null, genre: q.genre || null,
   });
   app.get('/api/listens', (req, res) => {
     const limit = Math.min(Number(req.query.limit) || 200, 1000);
     res.json(listListens(ctx.db, { limit, ...listFilters(req.query) }));
   });
   app.get('/api/listens/months', (req, res) => {
-    res.json(listenMonths(ctx.db, { q: req.query.q || null, format: req.query.format || null }));
+    res.json(listenMonths(ctx.db, { q: req.query.q || null, format: req.query.format || null, genre: req.query.genre || null }));
   });
+  app.get('/api/genres', (req, res) => res.json(listGenres(ctx.db)));
 
   // ---- Albums --------------------------------------------------------------
   app.get('/api/albums', (req, res) => {

@@ -52,6 +52,12 @@ test('looks up once, caches, and remembers the release group on the album', asyn
   assert.equal(again.title, 'Nevermind');
   assert.equal(urls.length, 3, 'served from cache');
   assert.equal(db.prepare('SELECT musicbrainz_release_group_id AS m, year FROM albums WHERE id = ?').get(id).m, 'rg-1');
+  // Genres are kept on the album for the diary's filter, and backfilled from the cache.
+  const genres = JSON.parse(db.prepare('SELECT genres FROM albums WHERE id = ?').get(id).genres);
+  assert.deepEqual(genres, ['grunge', 'alternative rock']);
+  db.prepare('UPDATE albums SET genres = NULL WHERE id = ?').run(id);
+  await albumInfo(db, { id, artist: 'Nirvana', title: 'Nevermind (Remastered)' }, { cacheOnly: true });
+  assert.deepEqual(JSON.parse(db.prepare('SELECT genres FROM albums WHERE id = ?').get(id).genres), genres);
 });
 
 test('a low-confidence search result is not used', async () => {
