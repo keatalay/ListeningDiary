@@ -163,7 +163,7 @@
       ['This edition', info.release_date && info.release_date !== info.first_release_date ? [info.release_date, info.country].filter(Boolean).join(' · ') : null],
       ['Type', info.type],
       ['Label', info.labels.map(l => l.name + (l.catalog_number ? ` (${l.catalog_number})` : '')).join(', ') || null],
-      ['Genres', opts.hideGenres ? null : info.genres.join(', ') || null],
+      ['Genres', opts.hideGenres ? null : info.genres.map(LD.genreLabel).join(', ') || null],
     ].filter(f => f[1]);
     const out = [el('dl', { class: 'facts' }, ...facts.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]))];
 
