@@ -247,3 +247,13 @@ li[aria-selected=true] > .radio { border-color: var(--accent); background: radia
 .discogs-credit { margin-left: 12px; }
 .discogs-credit a, .search-wrap a.credit { color: inherit; text-decoration: underline; }
 .disclaimer { font-size: 12px; margin-top: 32px; }
+
+/* Pairing */
+main.pair { max-width: 420px; padding-top: 60px; }
+main.pair form { margin-top: 28px; display: grid; gap: 8px; }
+main.pair label { font-weight: 600; margin-top: 10px; }
+.pair-code { font-size: 1.6rem; letter-spacing: 0.3em; text-align: center; }
+.pair-show { font-size: 2.6rem; font-weight: 700; letter-spacing: 0.15em; font-variant-numeric: tabular-nums; }
+.devices { list-style: none; padding: 0; margin: 12px 0 0; }
+.devices li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.devices .badge { margin-left: 8px; }

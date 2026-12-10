@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Devices · Listening Diary</title>
+<link rel="stylesheet" href="/style.css">
+<script src="/common.js" defer></script>
+</head>
+<body>
+<header id="top"></header>
+<main>
+  <h1 style="margin-top:24px">Devices</h1>
+  <p class="muted lede">Other computers and phones on your network need to pair before they can open this diary. Show a code here, then enter it on the other device when it asks.</p>
+  <div id="codeBox" style="margin-top:24px"></div>
+  <h2 style="margin-top:32px">Paired devices</h2>
+  <ul class="devices" id="list"><li class="muted">Loading…</li></ul>
+</main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+const { el } = LD;
+const $ = id => document.getElementById(id);
+let timer = null;
+function showButton() {
+  clearInterval(timer);
+  const b = el('button', { class: 'btn', type: 'button' }, 'Show a Pairing Code');
+  b.onclick = async () => {
+    b.disabled = true;
+    try { showCode(await LD.api('/api/devices/code', { method: 'POST' })); }
+    catch (e) { b.disabled = false; alert(e.message); }
+  };
+  $('codeBox').replaceChildren(b);
+}
+function showCode({ code, expires }) {
+  const left = el('p', { class: 'meta' });
+  const tick = () => {
+    const s = Math.round((Date.parse(expires) - Date.now()) / 1000);
+    if (s <= 0) return showButton();
+    left.textContent = `Enter it on the other device within ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}. It works once.`;
+  };
+  $('codeBox').replaceChildren(el('div', { class: 'pair-show' }, code.slice(0, 3) + ' ' + code.slice(3)), left);
+  tick(); clearInterval(timer); timer = setInterval(tick, 1000);
+}
+async function load() {
+  const r = await LD.api('/api/devices');
+  if (!r.enabled) {
+    $('codeBox').replaceChildren(el('p', {}, 'Pairing is turned off (PAIRING=off), so anyone on your network can open this diary.'));
+    $('list').replaceChildren();
+    return;
+  }
+  count = r.devices.length;
+  const when = iso => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  $('list').replaceChildren(...(r.devices.length ? r.devices.map(d => {
+    const rm = el('button', { class: 'btn secondary small', type: 'button' }, 'Remove');
+    rm.onclick = async () => {
+      if (!confirm(`Remove ${d.name}? It will need a new code to open the diary again.`)) return;
+      await LD.api('/api/devices/' + d.id, { method: 'DELETE' });
+      load();
+    };
+    return el('li', {}, el('div', {}, el('div', {}, d.name, r.this_device === d.id ? el('span', { class: 'badge' }, 'This device') : null),
+      el('div', { class: 'meta' }, `Paired ${when(d.paired_at)} · last used ${when(d.last_seen)}`)), rm);
+  }) : [el('li', { class: 'muted' }, 'No other devices yet.')]));
+}
+// A device just paired with the code on screen: list it and put the code away.
+let count = null;
+LD.on('changed', async () => {
+  const before = count;
+  await load();
+  if (before != null && count > before) showButton();
+});
+showButton();
+load();
+});
+</script>
+</body>
+</html>

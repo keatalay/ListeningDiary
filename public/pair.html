@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pair This Device · Listening Diary</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main class="pair">
+  <h1>Pair This Device</h1>
+  <p class="muted lede">This diary is kept on <strong id="machine">another computer</strong>. To use it here, enter the pairing code shown there: click the Listening Diary icon in its menu bar and choose <strong>Pair a Device…</strong></p>
+  <form id="f" autocomplete="off">
+    <label for="code">Pairing code</label>
+    <input id="code" class="pair-code" inputmode="numeric" pattern="[0-9 ]*" maxlength="7" placeholder="123456" autofocus required>
+    <label for="name">Name for this device</label>
+    <input id="name" maxlength="60" required>
+    <button class="btn block" id="go" type="submit">Pair</button>
+    <p class="meta" id="msg" role="status"></p>
+  </form>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const ua = navigator.userAgent;
+$('name').value = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows PC' : /Macintosh/.test(ua) ? 'Mac' : 'Device';
+fetch('/api/info').then(r => r.json()).then(i => { if (i.machine) $('machine').textContent = i.machine; }).catch(() => {});
+$('f').addEventListener('submit', async e => {
+  e.preventDefault();
+  $('go').disabled = true; $('msg').textContent = 'Pairing…';
+  try {
+    const r = await fetch('/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: $('code').value, name: $('name').value }) });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.error || r.statusText);
+    $('msg').textContent = '✓ Paired';
+    const next = new URLSearchParams(location.search).get('next');
+    location.replace(next && next.startsWith('/') && !next.startsWith('//') ? next : '/');
+  } catch (err) { $('msg').textContent = err.message; $('go').disabled = false; $('code').select(); }
+});
+</script>
+</body>
+</html>

@@ -21,6 +21,8 @@
     const res = await fetch(url, opts);
     if (res.status === 204) return null;
     const body = await res.json().catch(() => ({}));
+    // This device was removed from the diary's paired devices: pair again.
+    if (res.status === 401 && body.pair) location.href = body.pair + '?next=' + encodeURIComponent(location.pathname + location.search);
     if (!res.ok) throw new Error(body.error || res.statusText);
     return body;
   };

@@ -14,6 +14,11 @@ function createServer(ctx) {
   app.locals.ctx = ctx;
   app.locals.db = ctx.db;
 
+  // Other devices on the network must pair first (src/pairing.js).
+  const pairing = require('./pairing');
+  app.use(pairing.guard);
+  app.use('/', pairing.router());
+
   // ---- Live updates (Server-Sent Events) ---------------------------------
   // 'changed': listens or albums changed (refetch lists); 'nowplaying': what's
   // playing changed (payload is the same as /api/status's now_playing).

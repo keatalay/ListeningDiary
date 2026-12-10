@@ -139,9 +139,20 @@ Every track played is also logged in the `track_plays` table, so thresholds can 
 tuned later against real history. A wrongly counted listen can be removed on its
 album's page.
 
+## Other devices on your network
+
+The Mac that keeps the diary can always open it. Any other computer, phone or browser on
+your network pairs once: on the diary's Mac, choose **Pair a Device…** from the menu bar icon
+to show a 6-digit code, then enter it on the other device when it asks. A code lasts 10
+minutes and works once. Paired devices are listed on the same page, where you can remove one.
+
+Without the Mac app (Docker or `npm start`), get a code with `npm run pair`
+(`docker exec <container> node src/pair-cli.js`). `PAIRING=off` turns pairing off and
+leaves the diary open to everyone on the network, as before v0.6.3.
+
 ## Other settings
 
-`ROON_CORE` (Core address; empty = auto-discovery), `PORT` (8080), `DB_PATH`, `ROON_CONFIG_DIR`, `ROON_DISABLED=1` (web UI only).
+`ROON_CORE` (Core address; empty = auto-discovery), `PORT` (8080), `DB_PATH`, `ROON_CONFIG_DIR`, `ROON_DISABLED=1` (web UI only), `PAIRING=off`.
 
 ## Development
 

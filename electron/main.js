@@ -55,7 +55,12 @@ function localStatus() {
 
 async function remoteStatus() {
   try {
-    const r = await fetch(`${remote.url}/api/status`, { signal: AbortSignal.timeout(4000) });
+    // Send the window's pairing cookie, so the menu sees what the window sees.
+    const { session } = require('electron');
+    const cookies = await session.defaultSession.cookies.get({ url: remote.url, name: 'ld_device' });
+    const headers = cookies.length ? { Cookie: `ld_device=${cookies[0].value}` } : {};
+    const r = await fetch(`${remote.url}/api/status`, { headers, signal: AbortSignal.timeout(4000) });
+    if (r.status === 401) return { reachable: true, unpaired: true, roon: null, in_progress: [], pending_review: 0 };
     if (!r.ok) throw new Error(r.statusText);
     return { reachable: true, ...(await r.json()) };
   } catch {
@@ -67,6 +72,7 @@ function statusLines() {
   const lines = [];
   if (mode === 'client') {
     if (!status.reachable) return [`Can't reach ${remote.name}`, 'Make sure Listening Diary is running there'];
+    if (status.unpaired) return [`Not paired with ${remote.name} yet`, 'Choose “Pair This Mac…” and enter the code it shows'];
     lines.push(`Using ${remote.name}`);
   } else if (!diary) {
     return ['Starting…'];
@@ -128,6 +134,9 @@ function buildMenu() {
     { label: 'Open Diary', enabled: !!url && reachable, click: () => openWindow('/') },
     { label: 'Add a Listen…', enabled: !!url && reachable, click: () => openWindow('/add') },
     { label: 'Discogs…', enabled: !!url && reachable, click: () => openWindow('/discogs') },
+    ...(mode === 'client' && status.unpaired
+      ? [{ label: 'Pair This Mac…', enabled: !!url, click: () => openWindow('/pair') }]
+      : [{ label: mode === 'server' ? 'Pair a Device…' : 'Devices…', enabled: !!url && reachable, click: () => openWindow('/devices') }]),
     { type: 'separator' },
     { label: 'Start at Login', type: 'checkbox', checked: openAtLogin, click: item => app.setLoginItemSettings({ openAtLogin: item.checked }) },
     { label: 'Advanced', submenu: [
@@ -315,6 +324,7 @@ function buildAppMenu() {
       { label: 'Add a Listen', accelerator: 'CmdOrCtrl+3', click: nav('/add') },
       { label: 'Albums', accelerator: 'CmdOrCtrl+4', click: nav('/albums') },
       { label: 'Now Playing', accelerator: 'CmdOrCtrl+5', click: nav('/now-playing') },
+      { label: 'Devices', click: nav('/devices') },
       { type: 'separator' },
       { role: 'reload' }, { type: 'separator' },
       { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' },
