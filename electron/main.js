@@ -62,10 +62,20 @@ async function remoteStatus() {
     const r = await fetch(`${remote.url}/api/status`, { headers, signal: AbortSignal.timeout(4000) });
     if (r.status === 401) return { reachable: true, unpaired: true, roon: null, in_progress: [], pending_review: 0 };
     if (!r.ok) throw new Error(r.statusText);
-    return { reachable: true, ...(await r.json()) };
+    const info = await fetch(`${remote.url}/api/info`, { signal: AbortSignal.timeout(4000) }).then(x => x.json()).catch(() => ({}));
+    return { reachable: true, ...(await r.json()), diaryVersion: info.version || null };
   } catch {
     return { ...status, reachable: false };
   }
+}
+
+// Words used across the app: the "diary Mac" keeps the diary (database, Roon
+// tracking, Discogs account); other Macs and devices are "connected" to it.
+function diaryMacName() { return remote ? remote.name.replace(/^Listening Diary on /, '') : 'this Mac'; }
+function olderThan(a, b) {
+  const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) < (pb[i] || 0);
+  return false;
 }
 
 function statusLines() {
@@ -73,11 +83,14 @@ function statusLines() {
   if (mode === 'client') {
     if (!status.reachable) return [`Can't reach ${remote.name}`, 'Make sure Listening Diary is running there'];
     if (status.unpaired) return [`Not paired with ${remote.name} yet`, 'Choose “Pair This Mac…” and enter the code it shows'];
-    lines.push(`Using ${remote.name}`);
+    lines.push(`Connected to the diary on ${diaryMacName()}`);
+    if (status.diaryVersion && olderThan(status.diaryVersion, app.getVersion())) {
+      lines.push(`${diaryMacName()} runs ${status.diaryVersion}: update it there to get what's new`);
+    }
   } else if (!diary) {
     return ['Starting…'];
   } else {
-    lines.push('Diary kept on this Mac');
+    lines.push('This Mac keeps your diary');
   }
   const st = status.roon;
   if (!st) lines.push('Roon tracking is off');
@@ -145,23 +158,23 @@ function buildMenu() {
       { type: 'separator' },
       ...(mode === 'server' ? [
         { label: settings.roonCore ? `Roon Core: ${settings.roonCore}` : 'Roon Core: found automatically', enabled: false },
-        { label: 'Use a Diary on Another Mac…', click: async () => {
+        { label: 'Connect to a Diary on Another Mac…', click: async () => {
           const pick = await chooseDiary({ found: await discovery().browse(), intro: 'Use a Listening Diary from another Mac?', allowHere: false });
           if (pick && pick !== 'here') relaunchWith({ mode: 'client', remote: pick });
         } },
       ] : [
-        { label: 'Use a Different Diary…', click: async () => {
+        { label: 'Connect to a Different Diary Mac…', click: async () => {
           const pick = await chooseDiary({ found: await discovery().browse(), intro: 'Which Listening Diary should this Mac use?', allowHere: false });
           if (pick && pick !== 'here') relaunchWith({ mode: 'client', remote: pick });
         } },
-        { label: 'Run the Diary on This Mac Instead', click: async () => {
+        { label: 'Make This Mac a Diary Mac…', click: async () => {
           const { response } = await dialog.showMessageBox({ type: 'warning', buttons: ['Run Here', 'Cancel'], cancelId: 1,
-            message: 'Run a separate diary on this Mac?', detail: `This Mac will keep its own diary and track Roon itself. It won't show the history from ${remote.name}, and listens may be recorded twice.` });
+            message: 'Keep a separate diary on this Mac?', detail: `This Mac will keep its own diary and track Roon itself. It won't show the history from ${remote.name}, and listens may be recorded twice.` });
           if (response === 0) relaunchWith({ mode: 'server' });
         } },
       ]),
       { type: 'separator' },
-      { label: 'Open Data Folder', click: () => shell.openPath(dataDir) },
+      ...(mode === 'server' ? [{ label: 'Open Data Folder', click: () => shell.openPath(dataDir) }] : []),
       { label: 'Open Log', click: () => shell.openPath(logFile) },
       { label: 'Edit Settings (restart to apply)', click: () => { if (!fs.existsSync(settingsFile)) writeSettings({ port: 8080, roonCore: '' }); shell.openPath(settingsFile); } },
     ] },
@@ -240,6 +253,20 @@ function isOurUrl(u) {
   try { return url && new URL(u).origin === new URL(url).origin; } catch { return false; }
 }
 
+// Discogs sign-in runs in a window of the app rather than the browser: Discogs
+// then sends it back to the diary through the same connection the app already
+// uses, so it works the same on the diary Mac and on connected Macs (a browser
+// may not be allowed to reach the diary Mac on the local network).
+function discogsSignIn(authorizeUrl) {
+  const w = new BrowserWindow({ width: 560, height: 760, parent: win || undefined, title: 'Connect Discogs', backgroundColor: '#161617',
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  w.webContents.setWindowOpenHandler(({ url: u }) => { shell.openExternal(u); return { action: 'deny' }; });
+  w.webContents.on('did-navigate', (e, u) => {
+    if (isOurUrl(u) && new URL(u).pathname === '/discogs/callback') setTimeout(() => { if (!w.isDestroyed()) w.close(); }, 1500);
+  });
+  w.loadURL(authorizeUrl);
+}
+
 function savedBounds() {
   const b = readSettings().windowBounds;
   if (!b) return { width: 900, height: 820 };
@@ -271,7 +298,9 @@ function openWindow(pathname = '/') {
 
   // Pages of the diary stay in the window; anything else (MusicBrainz, GitHub…) opens in the browser.
   win.webContents.setWindowOpenHandler(({ url: u }) => {
-    if (isOurUrl(u)) { win.loadURL(u); } else { shell.openExternal(u); }
+    if (isOurUrl(u)) { win.loadURL(u); }
+    else if (/^https:\/\/(www\.)?discogs\.com\/oauth\/authorize/.test(u)) discogsSignIn(u);
+    else { shell.openExternal(u); }
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (e, u) => { if (!isOurUrl(u)) { e.preventDefault(); shell.openExternal(u); } });

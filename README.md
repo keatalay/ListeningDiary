@@ -31,11 +31,23 @@ Other devices on your network can still open the diary in a browser at `http://<
 
 ### Using the diary from your other Macs
 
-Install the app on the Mac that keeps the diary (e.g. a Mac mini home server) first. Then install it
-on any other Mac: on first launch it finds that diary on your network and offers to use it. In that
-mode the other Mac runs no tracking of its own; its window, menu bar status, review count and
-notifications all come from the home server. Switch later under **Advanced > Use a Different Diary…**
-or **Run the Diary on This Mac Instead**.
+Two words describe the setup:
+
+- The **diary Mac** keeps the diary: the database, Roon tracking and the Discogs connection. It's
+  usually an always-on Mac such as a Mac mini. It doesn't have to be the Mac running Roon Core;
+  it finds the Core on the network.
+- **Connected Macs** (and phones or browsers) open the diary Mac's diary after pairing once. They
+  track nothing themselves; their window, menu bar status, Heard in Roon count and notifications
+  all come from the diary Mac.
+
+Everything in the diary's window works the same from any of them, including connecting Discogs.
+What's tied to one Mac is that Mac's own app: its settings, log, start at login and updates. The
+diary's pages come from the diary Mac, so **update the diary Mac first** to see new features; a
+connected Mac's menu says when the diary Mac is behind.
+
+Install the app on the diary Mac first. Then install it on any other Mac: on first launch it finds
+that diary on your network and offers to connect to it. Switch later under **Advanced > Connect to
+a Different Diary Mac…** or **Make This Mac a Diary Mac…**.
 
 If the other Mac can't find it (e.g. a different subnet), choose **Advanced > Edit Settings** and set
 `"mode": "client"` and `"remote": { "name": "Mac mini", "url": "http://192.168.1.20:8080" }`, then
