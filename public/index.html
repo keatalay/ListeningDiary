@@ -180,8 +180,10 @@ function row(l) {
 // itself opens the album).
 function noteLink(r) {
   const go = e => { e.preventDefault(); e.stopPropagation(); location.href = '/listen/' + r.id; };
-  return el('div', { class: 'notes clamp', role: 'link', tabindex: '0', title: 'Open this listen',
-    onclick: go, onkeydown: e => { if (e.key === 'Enter') go(e); } }, r.notes);
+  return el('div', { class: 'note-link', role: 'link', tabindex: '0', title: 'Open this listen',
+    onclick: go, onkeydown: e => { if (e.key === 'Enter') go(e); } },
+    el('div', { class: 'notes clamp' }, r.notes),
+    el('div', { class: 'note-more' }, 'Listen details ›'));
 }
 
 // ---- Timeline (years and months with counts) ---------------------------------------
