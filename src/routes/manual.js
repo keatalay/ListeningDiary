@@ -119,6 +119,11 @@ function createRouter(deps = {}) {
       musicbrainz_release_group_id: cleanText(album.musicbrainz_release_group_id, 64),
       artwork_url: cleanText(album.artwork_url, 1000),
     });
+    // Genres typed in with the album ("hard bop, jazz"): kept as given.
+    const genres = [...new Set(String(album.genres || '').split(',').map(g => g.trim().toLowerCase().slice(0, 60)).filter(Boolean))].slice(0, 6);
+    if (genres.length) {
+      try { db.prepare('UPDATE albums SET genres = ?, genres_manual = 1 WHERE id = ?').run(JSON.stringify(genres), id); } catch { /* older schema */ }
+    }
     const master = parseInt(album.discogs_master_id, 10);
     if (master > 0 && db.prepare) {
       try { db.prepare('UPDATE albums SET discogs_master_id = COALESCE(discogs_master_id, ?) WHERE id = ?').run(master, id); } catch { /* older schema */ }

@@ -280,3 +280,4 @@ main.pair label { font-weight: 600; margin-top: 10px; }
 .diary-layout > .timeline { grid-column: 2; grid-row: 2; padding-top: 12px; }
 @media (max-width: 900px) { .diary-layout > .timeline { grid-column: 1; } }
 .diary-layout { row-gap: 0; }
+.year-genre > :first-child { flex: 0 0 120px; }

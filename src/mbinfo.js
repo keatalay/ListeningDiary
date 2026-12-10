@@ -127,7 +127,7 @@ async function fetchInfo({ artist, title, mbid }, opts) {
 function saveGenres(db, albumId, info) {
   if (!info) return;
   const json = JSON.stringify((info.genres || []).map(g => String(g).toLowerCase()));
-  try { db.prepare('UPDATE albums SET genres = ? WHERE id = ? AND genres IS NOT ?').run(json, albumId, json); }
+  try { db.prepare('UPDATE albums SET genres = ? WHERE id = ? AND genres_manual = 0 AND genres IS NOT ?').run(json, albumId, json); }
   catch { /* older schema */ }
 }
 

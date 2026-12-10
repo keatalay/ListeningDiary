@@ -80,3 +80,26 @@ test('validation and Roon listens are protected', async () => {
     assert.equal(sr.body.results.length, 1); assert.match(sr.body.musicbrainz_error, /503/);
   } finally { s.close(); }
 });
+
+test('genres typed in with a new album are kept, and lookups leave them alone', async () => {
+  const { openDb } = require('../src/db');
+  const { albumInfo } = require('../src/mbinfo');
+  const db = openDb(':memory:');
+  const express = require('express');
+  const app = express(); app.locals.db = db; app.use(require('../src/routes/manual'));
+  const server = app.listen(0); await new Promise(r => server.once('listening', r));
+  try {
+    const res = await fetch(`http://localhost:${server.address().port}/api/manual-listens`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ album: { artist: 'Kris Davis', title: 'Lost in Geneva', genres: 'Jazz, Avant-Garde Jazz, jazz' }, listened_at: '2026-12-10', format: 'cd' }) });
+    assert.equal(res.status, 201);
+    const a = db.prepare('SELECT id, genres, genres_manual FROM albums').get();
+    assert.deepEqual(JSON.parse(a.genres), ['jazz', 'avant-garde jazz']);
+    assert.equal(a.genres_manual, 1);
+    const release = require('./fixtures/mb-release-nevermind.json');
+    const rg = { id: 'rg-9', title: 'Lost in Geneva', 'artist-credit': [{ name: 'Kris Davis' }], genres: [{ name: 'free jazz', count: 3 }], releases: [{ id: release.id, status: 'Official' }] };
+    const fetchImpl = async url => ({ ok: true, status: 200, json: async () => (url.includes('release-group?') ? { 'release-groups': [{ id: 'rg-9', score: 100 }] } : url.includes('/release/') ? release : rg) });
+    const info = await albumInfo(db, { id: a.id, artist: 'Kris Davis', title: 'Lost in Geneva' }, { fetchImpl });
+    assert.deepEqual(info && info.genres, ['free jazz'], 'the lookup found genres');
+    assert.deepEqual(JSON.parse(db.prepare('SELECT genres FROM albums').get().genres), ['jazz', 'avant-garde jazz']);
+  } finally { server.close(); db.close(); }
+});

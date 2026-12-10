@@ -28,7 +28,11 @@
         <div><label for="mArtist">Artist</label><input id="mArtist"></div>
         <div><label for="mTitle">Album title</label><input id="mTitle"></div>
       </div>
-      <label for="mYear">Year (optional)</label><input id="mYear" inputmode="numeric" maxlength="4" style="max-width:120px">
+      <div class="row year-genre">
+        <div><label for="mYear">Year (optional)</label><input id="mYear" inputmode="numeric" maxlength="4"></div>
+        <div><label for="mGenre">Genre (optional)</label><input id="mGenre" list="genreList" placeholder="e.g. Jazz, Hard Bop" autocomplete="off">
+          <datalist id="genreList"></datalist></div>
+      </div>
       <p><button type="button" class="linkbtn" id="backToSearch">Back to search</button></p>
     </div>
     <div id="chosen" class="chosen hidden"></div>
@@ -186,11 +190,16 @@ function setManual(on) {
   validate();
 }
 $('manualToggle').onclick = () => setManual(true);
+// Suggest genres already in the diary (MusicBrainz names are lower case; show them in Title Case).
+api('/api/genres').then(gs => {
+  const label = g => (window.LD && LD.genreLabel) ? LD.genreLabel(g) : g;
+  $('genreList').replaceChildren(...gs.map(g => Object.assign(document.createElement('option'), { value: label(g.genre) })));
+}).catch(() => {});
 $('backToSearch').onclick = () => setManual(false);
 ['mArtist', 'mTitle', 'date'].forEach(id => $(id).addEventListener('input', validate));
 
 function albumPayload() {
-  if (manualMode) return { artist: $('mArtist').value.trim(), title: $('mTitle').value.trim(), year: $('mYear').value.trim() || null };
+  if (manualMode) return { artist: $('mArtist').value.trim(), title: $('mTitle').value.trim(), year: $('mYear').value.trim() || null, genres: $('mGenre').value.trim() || null };
   if (!chosen) return null;
   return chosen.id ? { id: chosen.id } : { title: chosen.title, artist: chosen.artist, year: chosen.year, musicbrainz_release_group_id: chosen.musicbrainz_release_group_id,
     discogs_master_id: chosen.discogs_master_id || null, artwork_url: chosen.artwork_url };
@@ -215,7 +224,7 @@ $('form').addEventListener('submit', async e => {
     localStorage.setItem('ld.lastFormat', $('format').value);
     $('msg').textContent = `Added ${l.album_title} by ${l.album_artist}.`;
     $('q').value = ''; results = []; render(); $('notes').value = ''; $('time').value = '';
-    ['mArtist', 'mTitle', 'mYear'].forEach(id => $(id).value = '');
+    ['mArtist', 'mTitle', 'mYear', 'mGenre'].forEach(id => $(id).value = '');
     setManual(false); loadRecent();
     $('msg').append(' ', Object.assign(document.createElement('a'), { href: '/listen/' + l.id, textContent: 'Open it ›' }));
   } catch (err) { $('msg').className = 'msg err'; $('msg').textContent = 'Could not save: ' + err.message; validate(); }
