@@ -1,6 +1,6 @@
 name: Mac app
 
-# Builds the Listening Diary .dmg for Apple Silicon and Intel Macs on every push to main
+# Builds the Fermata .dmg for Apple Silicon and Intel Macs on every push to main
 # (Actions tab > run > Artifacts). When package.json has a version that has no GitHub
 # Release yet, it also publishes release v<version> with both .dmg files.
 # So to release: bump "version" in package.json and push to main.
@@ -55,7 +55,7 @@ jobs:
           fi
       - uses: actions/upload-artifact@v7
         with:
-          name: Listening-Diary-mac
+          name: Fermata-mac
           path: |
             dist/*.dmg
             dist/*.zip
@@ -78,5 +78,5 @@ jobs:
           else
             # .dmg for people installing; .zip, .blockmap and latest-mac.yml for auto-update.
             gh release create "$VERSION" dist/*.dmg dist/*.zip dist/*.blockmap dist/latest-mac.yml \
-              --target "$GITHUB_SHA" --title "Listening Diary $VERSION" --generate-notes
+              --target "$GITHUB_SHA" --title "Fermata $VERSION" --generate-notes
           fi

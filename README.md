@@ -1,20 +1,20 @@
-# Listening Diary
+# Fermata
 
-A self-hosted diary of the albums you listen to. It runs as a Roon extension and
+Fermata (formerly Listening Diary) is a self-hosted diary of the albums you listen to. It runs as a Roon extension and
 records an album listen automatically when you play an album in Roon, and you can
 add listens by hand for vinyl, CDs, tapes and anything played outside Roon.
 
 ## Install on a Mac (recommended)
 
-1. Download `Listening-Diary-<version>-arm64.dmg` (Apple Silicon) or `Listening-Diary-<version>-x64.dmg` (Intel) from the
+1. Download `Fermata-<version>-arm64.dmg` (Apple Silicon) or `Fermata-<version>-x64.dmg` (Intel) from the
    [Releases page](../../releases), or from the latest run on the Actions tab (Artifacts).
-2. Open the .dmg and drag **Listening Diary** to Applications.
+2. Open the .dmg and drag **Fermata** to Applications.
 3. Open it. Releases built with Apple signing set up (see [docs/apple-signing.md](docs/apple-signing.md))
    open normally and update themselves. Unsigned builds are blocked the first time: open
    **System Settings > Privacy & Security**, scroll down and click **Open Anyway**.
-4. If macOS asks whether Listening Diary may find devices on your local network, click **Allow**
+4. If macOS asks whether Fermata may find devices on your local network, click **Allow**
    (that's how it finds your Roon Core).
-5. In Roon, open **Settings > Extensions** and click **Enable** next to **Listening Diary**.
+5. In Roon, open **Settings > Extensions** and click **Enable** next to **Fermata**.
 
 A record icon appears in the menu bar. From there: **Open Diary** and **Add a Listen…** open
 the diary in its own window, **Start at Login** (on by default), and **Advanced** for the data
@@ -58,10 +58,11 @@ quit and reopen.
 - **Firefox/Chrome on another Mac shows “Unable to connect” but Safari works:** macOS needs to let that
   browser reach your local network. On that Mac: System Settings > Privacy & Security > **Local Network**,
   turn the browser on, then quit and reopen it.
-- Same for Listening Diary itself: if it can't find your Roon Core or the diary on another Mac, check
+- Same for Fermata itself: if it can't find your Roon Core or the diary on another Mac, check
   that it's switched on in that Local Network list.
 
-Your data lives in `~/Library/Application Support/Listening Diary/` (back it up, Time Machine does).
+Your data lives in `~/Library/Application Support/Fermata/` (back it up, Time Machine does). Macs that ran
+the app before it was renamed keep using `~/Library/Application Support/Listening Diary/`.
 
 ### Finding your Roon Core
 

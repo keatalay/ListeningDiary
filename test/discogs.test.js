@@ -27,7 +27,7 @@ test('search turns Discogs results into albums', async () => {
   assert.equal(r[0].origin, 'discogs');
   assert.equal(r[0].discogs_master_id, 21491);
   assert.equal(calls[0].init.headers.Authorization, 'Discogs key=k, secret=s');
-  assert.match(calls[0].init.headers['User-Agent'], /^ListeningDiary\//);
+  assert.match(calls[0].init.headers['User-Agent'], /^Fermata\//);
 });
 
 test('pressings of a master, filtered by format, with a readable summary', async () => {

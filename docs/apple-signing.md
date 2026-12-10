@@ -1,4 +1,4 @@
-# Signing and notarizing Listening Diary with Apple
+# Signing and notarizing Fermata with Apple
 
 Once these five GitHub secrets exist, every build is signed with your Developer ID and
 notarized by Apple. macOS then opens the app without any warning, and the app can update
@@ -42,7 +42,7 @@ base64 -i ~/Desktop/DeveloperID.p12 | pbcopy
 ## 4. Create an app-specific password (for notarization)
 
 [account.apple.com](https://account.apple.com) → **Sign-In and Security** → **App-Specific Passwords** →
-**+**, name it "Listening Diary notarization". Copy the generated password.
+**+**, name it "Fermata notarization". Copy the generated password.
 
 ## 5. Add the GitHub secrets
 

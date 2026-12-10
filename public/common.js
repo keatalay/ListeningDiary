@@ -33,6 +33,17 @@
   LD.genreLabel = g => GENRE_SPECIAL[g] || String(g).replace(/(^|[\s\-\/(])([a-z])/g, (m, a, b) => a + b.toUpperCase());
   // The genre tags shown for an album, the same everywhere: its top two.
   LD.topGenres = json => { try { return (JSON.parse(json || '[]') || []).slice(0, 2); } catch { return []; } };
+  // The app's mark: a fermata (arch over a dot), drawn in the current text colour.
+  LD.fermataMark = () => {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 100 100'); svg.setAttribute('class', 'mark'); svg.setAttribute('aria-hidden', 'true');
+    const p = document.createElementNS(ns, 'path');
+    p.setAttribute('d', 'M4,78 C4,36 25,18 50,18 C75,18 96,36 96,78 L84,78 C82,48 70,34 50,34 C30,34 18,48 16,78 Z');
+    const c = document.createElementNS(ns, 'circle'); c.setAttribute('cx', '50'); c.setAttribute('cy', '70'); c.setAttribute('r', '11');
+    svg.append(p, c);
+    return svg;
+  };
   LD.formatLabel = l => LD.FORMAT_LABEL[l.format] || l.format || (l.source === 'roon' ? 'Roon' : 'Manual');
 
   // Date-only manual entries ('YYYY-MM-DD') have no time; keep them on their own calendar day.
@@ -113,7 +124,7 @@
     const section = here.startsWith('/album/') || here.startsWith('/listen/') ? '/albums' : here;
     top.className = 'top';
     top.replaceChildren(el('div', { class: 'bar' },
-      el('a', { class: 'brand', href: '/' }, 'Listening Diary'),
+      el('a', { class: 'brand', href: '/' }, LD.fermataMark(), 'Fermata'),
       el('nav', {}, ...PAGES.map(([href, label]) => el('a', { href, 'aria-current': section === href ? 'page' : null },
         label, href === '/review' ? el('span', { class: 'count', id: 'nav-count', hidden: true }) : null))),
       el('a', { class: 'np-pill', id: 'np-pill', href: '/now-playing', hidden: true })));

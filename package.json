@@ -1,8 +1,8 @@
 {
-  "name": "listeningdiary",
-  "version": "0.6.5",
+  "name": "fermata",
+  "version": "0.7.0",
   "private": true,
-  "description": "Self-hosted listening diary that records albums played in Roon, plus manual listens",
+  "description": "Fermata: a self-hosted listening diary that records albums played in Roon, plus manual listens",
   "main": "electron/main.js",
   "scripts": {
     "pair": "node src/pair-cli.js",
@@ -29,10 +29,10 @@
     "electron": "^45.6.2",
     "electron-builder": "^26.18.0"
   },
-  "productName": "Listening Diary",
+  "productName": "Fermata",
   "build": {
     "appId": "com.listeningdiary.app",
-    "productName": "Listening Diary",
+    "productName": "Fermata",
     "directories": {
       "buildResources": "build",
       "output": "dist"
@@ -72,17 +72,17 @@
       "icon": "build/icon.png",
       "extendInfo": {
         "LSUIElement": true,
-        "NSLocalNetworkUsageDescription": "Listening Diary connects to your Roon Core on the local network to see what you're playing.",
+        "NSLocalNetworkUsageDescription": "Fermata connects to your Roon Core on the local network to see what you're playing.",
         "NSBonjourServices": [
           "_listeningdiary._tcp"
         ]
       },
       "notarize": true,
-      "artifactName": "Listening-Diary-${version}-${arch}-mac.${ext}"
+      "artifactName": "Fermata-${version}-${arch}-mac.${ext}"
     },
     "dmg": {
-      "title": "Listening Diary ${version}",
-      "artifactName": "Listening-Diary-${version}-${arch}.${ext}"
+      "title": "Fermata ${version}",
+      "artifactName": "Fermata-${version}-${arch}.${ext}"
     },
     "publish": [
       {

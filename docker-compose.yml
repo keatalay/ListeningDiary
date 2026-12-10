@@ -1,7 +1,7 @@
 services:
-  listeningdiary:
+  fermata:
     build: .
-    container_name: listeningdiary
+    container_name: fermata
     restart: unless-stopped
     ports:
       - "8080:8080"

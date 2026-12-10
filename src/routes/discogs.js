@@ -66,9 +66,9 @@ router.get('/discogs/callback', async (req, res) => {
   if (req.query.denied) return page('Not connected', 'You declined on Discogs. You can close this tab.');
   try {
     const user = await dg.finishConnect(db(req), String(req.query.oauth_token || ''), String(req.query.oauth_verifier || ''));
-    // Let open Listening Diary windows know.
+    // Let open Fermata windows know.
     req.app.locals.notifyChanged && req.app.locals.notifyChanged();
-    page('Discogs connected', `Listening Diary can now add records to ${esc(user)}’s collection. You can close this tab and go back to the app.`);
+    page('Discogs connected', `Fermata can now add records to ${esc(user)}’s collection. You can close this tab and go back to the app.`);
   } catch (e) { res.status(400); page('Couldn’t connect Discogs', esc(e.message)); }
 });
 

@@ -13,7 +13,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 const API = 'https://api.discogs.com';
-const UA = `ListeningDiary/${require('../package.json').version} +https://github.com/keatalay/ListeningDiary`;
+const UA = `Fermata/${require('../package.json').version} +https://github.com/keatalay/ListeningDiary`;
 
 function appCredentials() {
   // Trim: a key pasted with stray spaces makes Discogs answer "Invalid consumer".
@@ -233,7 +233,7 @@ async function startConnect(db, callbackUrl, opts = {}) {
 
 async function finishConnect(db, token, verifier, opts = {}) {
   const pending = pendingTokens.get(token);
-  if (!pending) throw Object.assign(new Error('This sign-in link has expired. Start again from Listening Diary.'), { status: 400 });
+  if (!pending) throw Object.assign(new Error('This sign-in link has expired. Start again from Fermata.'), { status: 400 });
   pendingTokens.delete(token);
   const r = await request('/oauth/access_token', { ...opts, method: 'POST', form: true,
     oauth: { params: { oauth_token: token, oauth_verifier: verifier }, tokenSecret: pending.secret } });

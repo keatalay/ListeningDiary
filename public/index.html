@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Listening Diary</title>
+<title>Fermata</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css">
 <script src="/common.js" defer></script>
 </head>
@@ -79,7 +80,7 @@ LD.on('status', s => {
   const st = $('status');
   if (!s.roon) st.textContent = 'Roon tracking is turned off.';
   else if (s.roon.paired) st.textContent = '';
-  else st.textContent = 'Not connected to Roon yet. Enable “Listening Diary” in Roon > Settings > Extensions. If it isn’t listed there, set your Core’s address under the menu bar icon > Advanced > Edit Settings.';
+  else st.textContent = 'Not connected to Roon yet. Enable “Fermata” in Roon > Settings > Extensions. If it isn’t listed there, set your Core’s address under the menu bar icon > Advanced > Edit Settings.';
   st.hidden = !st.textContent;
   renderNow(s.now_playing || s.in_progress || []);
 });

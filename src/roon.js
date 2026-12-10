@@ -1,6 +1,6 @@
 'use strict';
 // Connects to the Roon Core as an extension and feeds zone updates to the tracker.
-// Pairing: after first start, enable "Listening Diary" in Roon > Settings > Extensions.
+// Pairing: after first start, enable "Fermata" in Roon > Settings > Extensions.
 const fs = require('fs');
 const path = require('path');
 const RoonApi = require('node-roon-api');
@@ -17,10 +17,10 @@ function startRoon(tracker, { configDir, log = console.log } = {}) {
 
   let transport = null;
   const roon = new RoonApi({
-    extension_id: 'com.listeningdiary.tracker',
-    display_name: 'Listening Diary',
+    extension_id: 'com.listeningdiary.tracker', // kept from the old name: Roon knows the extension by it
+    display_name: 'Fermata',
     display_version: require('../package.json').version,
-    publisher: 'ListeningDiary',
+    publisher: 'Fermata',
     email: 'noreply@example.invalid',
     website: 'https://github.com/',
     log_level: 'none',

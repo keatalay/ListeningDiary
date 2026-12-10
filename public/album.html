@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Album · Listening Diary</title>
+<title>Album · Fermata</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css">
 <script src="/common.js" defer></script>
 </head>
@@ -59,7 +60,7 @@ async function load() {
 
 function renderHead() {
   const { album: a, stats } = data;
-  document.title = `${a.title} · Listening Diary`;
+  document.title = `${a.title} · Fermata`;
   const cover = a.artwork_url || (info && info.cover_url);
   const stat = (big, small) => el('div', {}, el('b', {}, big), el('span', {}, small));
   $('head').replaceChildren(el('div', { class: 'album-head' },

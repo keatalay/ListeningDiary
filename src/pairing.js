@@ -91,7 +91,7 @@ function isLocal(req) {
 // Pages and calls anyone on the network may reach: the pairing page and what it
 // needs, the app's identity for discovery, and the Discogs sign-in return (it
 // checks its own one-time token, and opens in a browser that may not be paired).
-const OPEN = new Set(['/pair', '/api/pair', '/api/info', '/style.css', '/favicon.ico', '/discogs/callback']);
+const OPEN = new Set(['/pair', '/api/pair', '/api/info', '/style.css', '/favicon.ico', '/favicon.svg', '/discogs/callback']);
 
 function guard(req, res, next) {
   if (!enabled() || OPEN.has(req.path)) return next();

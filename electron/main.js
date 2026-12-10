@@ -10,11 +10,20 @@ const fs = require('fs');
 const path = require('path');
 const { app, Tray, Menu, shell, dialog, nativeImage, BrowserWindow, screen, nativeTheme, Notification } = require('electron');
 
+// The app was called Listening Diary before v0.7.0. Keep using that data folder
+// (diary database, Roon pairing, settings) when it exists, so the rename loses
+// nothing. Must run before anything reads userData, the single-instance lock included.
+{
+  const legacy = path.join(app.getPath('appData'), 'Listening Diary');
+  if (fs.existsSync(legacy)) app.setPath('userData', legacy);
+}
+// Diaries announce themselves as "Fermata on <Mac>" ("Listening Diary on <Mac>" before v0.7.0).
+const DIARY_PREFIX = /^(Fermata|Listening Diary) on /;
 if (!app.requestSingleInstanceLock()) { app.quit(); return; }
 
-const dataDir = app.getPath('userData'); // ~/Library/Application Support/Listening Diary
+const dataDir = app.getPath('userData'); // ~/Library/Application Support/Listening Diary, or Fermata on new installs
 const settingsFile = path.join(dataDir, 'settings.json');
-const logFile = path.join(dataDir, 'listeningdiary.log');
+const logFile = path.join(dataDir, 'fermata.log');
 
 function readSettings() {
   try { return JSON.parse(fs.readFileSync(settingsFile, 'utf8')); } catch { return {}; }
@@ -71,7 +80,7 @@ async function remoteStatus() {
 
 // Words used across the app: the "diary Mac" keeps the diary (database, Roon
 // tracking, Discogs account); other Macs and devices are "connected" to it.
-function diaryMacName() { return remote ? remote.name.replace(/^Listening Diary on /, '') : 'this Mac'; }
+function diaryMacName() { return remote ? remote.name.replace(DIARY_PREFIX, '') : 'this Mac'; }
 function olderThan(a, b) {
   const pa = String(a).split('.').map(Number), pb = String(b).split('.').map(Number);
   for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) < (pb[i] || 0);
@@ -81,8 +90,8 @@ function olderThan(a, b) {
 function statusLines() {
   const lines = [];
   if (mode === 'client') {
-    if (!status.reachable) return [`Can't reach ${remote.name}`, 'Make sure Listening Diary is running there'];
-    if (status.unpaired) return [`Not paired with ${remote.name} yet`, 'Choose “Pair This Mac…” and enter the code it shows'];
+    if (!status.reachable) return [`Can't reach ${diaryMacName()}`, 'Make sure Fermata is running there'];
+    if (status.unpaired) return [`Not paired with ${diaryMacName()} yet`, 'Choose “Pair This Mac…” and enter the code it shows'];
     lines.push(`Connected to the diary on ${diaryMacName()}`);
     if (status.diaryVersion && olderThan(status.diaryVersion, app.getVersion())) {
       lines.push(`${diaryMacName()} runs ${status.diaryVersion}: update it there to get what's new`);
@@ -95,7 +104,7 @@ function statusLines() {
   const st = status.roon;
   if (!st) lines.push('Roon tracking is off');
   else if (st.paired) lines.push(`Connected to ${st.core_name}`);
-  else lines.push('Waiting for Roon: enable “Listening Diary” in Roon > Settings > Extensions');
+  else lines.push('Waiting for Roon: enable “Fermata” in Roon > Settings > Extensions');
   for (const p of status.in_progress || []) lines.push(`${p.playing ? '▶' : '❚❚'} ${p.album} (${p.zone_name})`);
   return lines;
 }
@@ -121,11 +130,11 @@ function relaunchWith(changes) {
 // Let the user pick a diary on the network. Returns the chosen {name,url}, 'here', or null.
 async function chooseDiary({ found, intro, allowHere = true }) {
   if (!found.length) {
-    await dialog.showMessageBox({ type: 'info', message: 'No other Listening Diary found', detail: 'Make sure Listening Diary is running on the other Mac and that both are on the same network.' });
+    await dialog.showMessageBox({ type: 'info', message: 'No other Fermata found', detail: 'Make sure Fermata is running on the other Mac and that both are on the same network.' });
     return null;
   }
   app.focus({ steal: true }); // menu bar apps have no window yet; bring the dialog to the front
-  const buttons = [...found.map(f => `Use ${f.name.replace(/^Listening Diary on /, '')}`), ...(allowHere ? ['Keep a Separate Diary Here'] : []), 'Cancel'];
+  const buttons = [...found.map(f => `Use ${f.name.replace(DIARY_PREFIX, '')}`), ...(allowHere ? ['Keep a Separate Diary Here'] : []), 'Cancel'];
   const { response } = await dialog.showMessageBox({
     type: 'question', message: intro, buttons, defaultId: 0, cancelId: buttons.length - 1,
     detail: 'Using it shows that diary here, with the same Heard in Roon list and history. A separate diary on this Mac would also track Roon, so every listen would be recorded twice.',
@@ -159,17 +168,17 @@ function buildMenu() {
       ...(mode === 'server' ? [
         { label: settings.roonCore ? `Roon Core: ${settings.roonCore}` : 'Roon Core: found automatically', enabled: false },
         { label: 'Connect to a Diary on Another Mac…', click: async () => {
-          const pick = await chooseDiary({ found: await discovery().browse(), intro: 'Use a Listening Diary from another Mac?', allowHere: false });
+          const pick = await chooseDiary({ found: await discovery().browse(), intro: 'Use a Fermata from another Mac?', allowHere: false });
           if (pick && pick !== 'here') relaunchWith({ mode: 'client', remote: pick });
         } },
       ] : [
         { label: 'Connect to a Different Diary Mac…', click: async () => {
-          const pick = await chooseDiary({ found: await discovery().browse(), intro: 'Which Listening Diary should this Mac use?', allowHere: false });
+          const pick = await chooseDiary({ found: await discovery().browse(), intro: 'Which Fermata should this Mac use?', allowHere: false });
           if (pick && pick !== 'here') relaunchWith({ mode: 'client', remote: pick });
         } },
         { label: 'Make This Mac a Diary Mac…', click: async () => {
           const { response } = await dialog.showMessageBox({ type: 'warning', buttons: ['Run Here', 'Cancel'], cancelId: 1,
-            message: 'Keep a separate diary on this Mac?', detail: `This Mac will keep its own diary and track Roon itself. It won't show the history from ${remote.name}, and listens may be recorded twice.` });
+            message: 'Keep a separate diary on this Mac?', detail: `This Mac will keep its own diary and track Roon itself. It won't show the history from ${diaryMacName()}, and listens may be recorded twice.` });
           if (response === 0) relaunchWith({ mode: 'server' });
         } },
       ]),
@@ -180,9 +189,9 @@ function buildMenu() {
     ] },
     { type: 'separator' },
     ...(updateReady ? updateMenuItems() : []),
-    { label: `Listening Diary ${app.getVersion()}`, enabled: false },
+    { label: `Fermata ${app.getVersion()}`, enabled: false },
     ...(updateReady ? [] : updateMenuItems()),
-    { label: 'Quit Listening Diary', accelerator: 'Command+Q', click: () => app.quit() },
+    { label: 'Quit Fermata', accelerator: 'Command+Q', click: () => app.quit() },
   ]);
   menu.on('menu-will-show', () => { menuOpen = true; });
   menu.on('menu-will-close', () => { menuOpen = false; });
@@ -220,7 +229,7 @@ function setupUpdates() {
     updateReady = info.version;
     refreshMenu();
     if (Notification.isSupported()) {
-      const n = new Notification({ title: `Listening Diary ${info.version} is ready`, body: 'Restart to update. It also installs the next time the app quits.', silent: true });
+      const n = new Notification({ title: `Fermata ${info.version} is ready`, body: 'Restart to update. It also installs the next time the app quits.', silent: true });
       n.on('click', () => autoUpdater.quitAndInstall());
       n.show();
     }
@@ -243,7 +252,7 @@ function refreshMenu() {
   if (mode === 'server' && diary) { try { status = localStatus(); } catch (e) { log('[app] status failed', e); } }
   const n = pending();
   tray.setTitle(n > 0 ? String(n) : '');
-  tray.setToolTip(n > 0 ? `Listening Diary: ${n} heard in Roon` : 'Listening Diary');
+  tray.setToolTip(n > 0 ? `Fermata: ${n} heard in Roon` : 'Fermata');
   if (!menuOpen) tray.setContextMenu(buildMenu());
 }
 
@@ -290,7 +299,7 @@ function openWindow(pathname = '/') {
   win = new BrowserWindow({
     ...savedBounds(),
     minWidth: 420, minHeight: 400,
-    title: 'Listening Diary',
+    title: 'Fermata',
     show: false,
     backgroundColor: '#161617', // dark, matching the pages, so there's no white flash
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
@@ -308,9 +317,9 @@ function openWindow(pathname = '/') {
   win.once('ready-to-show', () => win.show());
   win.webContents.on('did-fail-load', (e, code, desc, failedUrl, isMainFrame) => {
     if (!isMainFrame || code === -3) return; // -3: navigation aborted, not a failure
-    const who = mode === 'client' ? remote.name : 'Listening Diary';
+    const who = mode === 'client' ? remote.name : 'Fermata';
     const html = `<html><body style="background:#161617;color:#ececec;font:16px system-ui;padding:48px">
-      <h2>Can't reach ${who}</h2><p style="color:#9a9aa0">Make sure Listening Diary is running there and that this Mac is on the same network.
+      <h2>Can't reach ${who}</h2><p style="color:#9a9aa0">Make sure Fermata is running there and that this Mac is on the same network.
       This window will reload when it's back.</p></body></html>`;
     win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
     win.__offline = failedUrl;
@@ -339,7 +348,7 @@ function buildAppMenu() {
     { label: app.name, submenu: [
       { role: 'about' }, { type: 'separator' },
       { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' },
-      { label: 'Quit Listening Diary', accelerator: 'Command+Q', click: () => app.quit() },
+      { label: 'Quit Fermata', accelerator: 'Command+Q', click: () => app.quit() },
     ] },
     { label: 'File', submenu: [
       { label: 'Add a Listen…', accelerator: 'CmdOrCtrl+N', click: nav('/add') },
@@ -388,9 +397,9 @@ async function startServer(settings) {
   } catch (e) {
     log('[app] failed to start', e);
     const msg = e.code === 'EADDRINUSE'
-      ? `Port ${settings.port || 8080} is already in use by another app.\n\nChoose “Edit Settings” from the menu bar icon, change "port" (for example to 8090), then quit and reopen Listening Diary.`
+      ? `Port ${settings.port || 8080} is already in use by another app.\n\nChoose “Edit Settings” from the menu bar icon, change "port" (for example to 8090), then quit and reopen Fermata.`
       : `${e.message}\n\nSee the log in ${logFile}.`;
-    dialog.showErrorBox('Listening Diary could not start', msg);
+    dialog.showErrorBox('Fermata could not start', msg);
   }
 }
 
@@ -405,7 +414,7 @@ async function startClient(settings) {
     status = await remoteStatus();
     if (!status.reachable && ++failures >= 2) {
       // The server's address may have changed: look it up again by name.
-      const again = (await discovery().browse({ timeoutMs: 2500 })).find(f => f.name === remote.name);
+      const again = (await discovery().browse({ timeoutMs: 2500 })).find(f => f.name.replace(DIARY_PREFIX, '') === remote.name.replace(DIARY_PREFIX, ''));
       if (again && again.url !== remote.url) {
         log(`[app] ${remote.name} moved to ${again.url}`);
         remote = { name: remote.name, url: again.url };
@@ -440,7 +449,7 @@ async function start() {
   const icon = nativeImage.createFromPath(path.join(__dirname, 'assets', 'trayTemplate.png'));
   icon.setTemplateImage(true);
   tray = new Tray(icon);
-  tray.setToolTip('Listening Diary');
+  tray.setToolTip('Fermata');
   refreshMenu();
 
   let settings = readSettings();
@@ -452,7 +461,7 @@ async function start() {
       // First launch: if a diary already runs elsewhere on the network, offer to use it.
       const found = await discovery().browse({ timeoutMs: 3000 });
       if (found.length) {
-        const pick = await chooseDiary({ found, intro: found.length === 1 ? `${found[0].name} found on your network. Use it on this Mac?` : 'Listening Diary is running on other Macs on your network. Use one of them here?' });
+        const pick = await chooseDiary({ found, intro: found.length === 1 ? `${found[0].name} found on your network. Use it on this Mac?` : 'Fermata is running on other Macs on your network. Use one of them here?' });
         if (pick && pick !== 'here') { chosen = 'client'; settings.remote = pick; }
       }
       // The Mac that keeps the diary should start at login; a client doesn't need to.
@@ -476,7 +485,7 @@ async function start() {
       const found = await discovery().browse({ timeoutMs: 3000 });
       if (found.length) {
         writeSettings({ ...readSettings(), remoteOffered: true });
-        const pick = await chooseDiary({ found, intro: `This Mac's diary is empty, but ${found.length === 1 ? found[0].name : 'Listening Diary on another Mac'} is on your network. Use it here?` });
+        const pick = await chooseDiary({ found, intro: `This Mac's diary is empty, but ${found.length === 1 ? found[0].name : 'Fermata on another Mac'} is on your network. Use it here?` });
         if (pick && pick !== 'here') return relaunchWith({ mode: 'client', remote: pick });
       }
     }

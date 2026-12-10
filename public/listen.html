@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Listen · Listening Diary</title>
+<title>Listen · Fermata</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css">
 <script src="/common.js" defer></script>
 </head>
@@ -58,7 +59,7 @@ let l = null, dirty = false;
 async function load() {
   try { l = await LD.api('/api/listens/' + id); }
   catch { $('head').replaceChildren(el('h1', { style: 'margin-top:20px' }, 'Listen not found'), el('p', { class: 'muted' }, 'It may have been removed.')); $('form').hidden = true; return; }
-  document.title = `${l.album_title} · ${LD.fmtDay(l.listened_at)} · Listening Diary`;
+  document.title = `${l.album_title} · ${LD.fmtDay(l.listened_at)} · Fermata`;
   $('back').href = '/album/' + l.album_id; $('back').textContent = '← ' + l.album_title;
   $('head').replaceChildren(el('div', { class: 'listen-head' },
     el('a', { href: '/album/' + l.album_id }, LD.cover(l.artwork_url, 300)),

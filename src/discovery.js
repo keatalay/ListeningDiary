@@ -1,6 +1,6 @@
 'use strict';
-// Lets Listening Diary apps on the same network find each other (Bonjour/mDNS,
-// service type _listeningdiary._tcp). The Mac running the diary announces it;
+// Lets Fermata apps on the same network find each other (Bonjour/mDNS,
+// service type _listeningdiary._tcp, kept from when the app was called Listening Diary). The Mac running the diary announces it;
 // other Macs browse for it and use that diary instead of running their own.
 const os = require('os');
 const { Bonjour } = require('bonjour-service');
@@ -14,14 +14,14 @@ function machineName() {
 
 function advertise({ port, version, log = () => {} }) {
   const bonjour = new Bonjour();
-  const name = `Listening Diary on ${machineName()}`;
+  const name = `Fermata on ${machineName()}`;
   const service = bonjour.publish({ name, type: TYPE, port, txt: { version: String(version || ''), host: os.hostname() } });
   service.on('error', e => log('[discovery] advertise error', e.message || e));
   log(`[discovery] announcing "${name}" on port ${port}`);
   return { name, stop: () => new Promise(r => bonjour.unpublishAll(() => { bonjour.destroy(); r(); })) };
 }
 
-// Find Listening Diary servers on the network. Resolves after timeoutMs with
+// Find Fermata diaries on the network. Resolves after timeoutMs with
 // [{ name, host, port, url }], excluding this machine when excludeSelf is set.
 function browse({ timeoutMs = 3000, excludeSelf = true } = {}) {
   return new Promise(resolve => {

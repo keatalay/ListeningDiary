@@ -2,7 +2,7 @@
 // Album lookup against MusicBrainz release groups (free, no API key; limit 1 req/s).
 // MusicBrainz asks for an app name, version and a contact URL; anonymous-looking
 // agents get throttled harder.
-const UA = process.env.LD_USER_AGENT || `ListeningDiary/${require('../package.json').version} ( https://github.com/keatalay/ListeningDiary )`;
+const UA = process.env.LD_USER_AGENT || `Fermata/${require('../package.json').version} ( https://github.com/keatalay/ListeningDiary )`;
 let queue = Promise.resolve();
 let last = 0;
 

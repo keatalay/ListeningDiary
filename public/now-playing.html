@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Now Playing · Listening Diary</title>
+<title>Now Playing · Fermata</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css">
 <script src="/common.js" defer></script>
 </head>
@@ -30,7 +31,7 @@ function render(list) {
   $('zones').replaceChildren(...list.map(z => el('a', { href: '?zone=' + encodeURIComponent(z.zone_id), 'aria-current': p && z.zone_id === p.zone_id ? 'true' : null,
     onclick: e => { e.preventDefault(); zone = z.zone_id; history.replaceState(null, '', '?zone=' + encodeURIComponent(zone)); render(list); } }, z.zone_name)));
   if (!p) {
-    document.title = 'Now Playing · Listening Diary';
+    document.title = 'Now Playing · Fermata';
     $('np').replaceChildren(el('div', { class: 'empty' }, el('h1', {}, 'Nothing playing'),
       el('p', { class: 'muted' }, 'When an album plays in Roon it shows up here, with its credits.')));
     $('mb').replaceChildren();

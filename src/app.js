@@ -22,7 +22,7 @@ function startApp({ dataDir, port, roonCore, roonDisabled = false, advertise = p
     const server = createServer(ctx).listen(port);
     server.once('error', reject);
     server.once('listening', () => {
-      log(`[web] Listening Diary on http://localhost:${port}`);
+      log(`[web] Fermata on http://localhost:${port}`);
       // Announce on the network so the app on other Macs can find this diary.
       let ad = null;
       // Look albums up on MusicBrainz in the background (PREFETCH=0 turns it off).
