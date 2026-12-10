@@ -38,6 +38,26 @@ function setSetting(db, key, value) {
   else db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, JSON.stringify(value));
 }
 
+// The user's Discogs sign-in. In the Mac app it is encrypted with the macOS
+// Keychain (Electron safeStorage, set up in electron/main.js); elsewhere it is
+// stored as is. Older plain records are re-saved encrypted on first read.
+let cipher = null;
+function setCipher(c) { cipher = c && c.available() ? c : null; }
+function saveToken(db, tok) {
+  if (!tok) return setSetting(db, 'discogs_oauth', null);
+  setSetting(db, 'discogs_oauth', cipher ? { enc: cipher.encrypt(JSON.stringify(tok)) } : tok);
+}
+function loadToken(db) {
+  const v = getSetting(db, 'discogs_oauth');
+  if (!v) return null;
+  if (v.enc) {
+    if (!cipher) return null;
+    try { return JSON.parse(cipher.decrypt(v.enc)); } catch { return null; }
+  }
+  if (cipher) saveToken(db, v);
+  return v;
+}
+
 // ---- requests ------------------------------------------------------------------
 let queue = Promise.resolve();
 let remaining = 60, resetAt = 0;
@@ -67,7 +87,7 @@ function request(pathAndQuery, opts = {}) {
       let auth;
       if (opts.oauth) auth = oauthHeader(app, opts.oauth.params, opts.oauth.tokenSecret);
       else if (opts.user) {
-        const tok = getSetting(opts.db, 'discogs_oauth');
+        const tok = loadToken(opts.db);
         if (!tok) throw Object.assign(new Error('Discogs account not connected'), { code: 'NOT_CONNECTED', status: 401 });
         auth = oauthHeader(app, { oauth_token: tok.token }, tok.secret);
       } else auth = `Discogs key=${app.key}, secret=${app.secret}`;
@@ -218,17 +238,17 @@ async function finishConnect(db, token, verifier, opts = {}) {
   const r = await request('/oauth/access_token', { ...opts, method: 'POST', form: true,
     oauth: { params: { oauth_token: token, oauth_verifier: verifier }, tokenSecret: pending.secret } });
   if (!r || !r.oauth_token) throw new Error('Discogs did not return an access token');
-  setSetting(db, 'discogs_oauth', { token: r.oauth_token, secret: r.oauth_token_secret });
+  saveToken(db, { token: r.oauth_token, secret: r.oauth_token_secret });
   const me = await request('/oauth/identity', { ...opts, db, user: true });
-  setSetting(db, 'discogs_oauth', { token: r.oauth_token, secret: r.oauth_token_secret, username: me.username });
+  saveToken(db, { token: r.oauth_token, secret: r.oauth_token_secret, username: me.username });
   return me.username;
 }
 
 function account(db) {
-  const t = getSetting(db, 'discogs_oauth');
+  const t = loadToken(db);
   return t ? { username: t.username } : null;
 }
-function disconnect(db) { setSetting(db, 'discogs_oauth', null); }
+function disconnect(db) { saveToken(db, null); }
 
 async function collectionStatus(db, releaseId, opts = {}) {
   const acct = account(db);
@@ -258,5 +278,5 @@ async function addToWantlist(db, releaseId, opts = {}) {
 module.exports = {
   appCredentials, search, versions, findMaster, release, versionSummary, searchResult, cleanArtist,
   startConnect, finishConnect, account, disconnect, collectionStatus, folders, addToCollection, addToWantlist,
-  getSetting, setSetting, FORMAT_FILTER,
+  getSetting, setSetting, setCipher, loadToken, saveToken, FORMAT_FILTER,
 };

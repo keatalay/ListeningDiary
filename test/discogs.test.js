@@ -98,3 +98,19 @@ test('app credentials are trimmed of stray spaces', () => {
     if (s === undefined) delete process.env.DISCOGS_SECRET; else process.env.DISCOGS_SECRET = s;
   }
 });
+
+test('the Discogs sign-in is stored encrypted when a cipher is available', () => {
+  const db = openDb(':memory:');
+  const rev = s => s.split('').reverse().join('');
+  // A plain record from an older version is re-saved encrypted on first read.
+  dg.setSetting(db, 'discogs_oauth', { token: 'at', secret: 'ats', username: 'kerem' });
+  dg.setCipher({ available: () => true, encrypt: s => 'x' + rev(s), decrypt: s => rev(s.slice(1)) });
+  try {
+    assert.deepEqual(dg.loadToken(db), { token: 'at', secret: 'ats', username: 'kerem' });
+    const raw = dg.getSetting(db, 'discogs_oauth');
+    assert.ok(raw.enc && !JSON.stringify(raw).includes('"ats"'));
+    assert.deepEqual(dg.loadToken(db), { token: 'at', secret: 'ats', username: 'kerem' });
+    dg.saveToken(db, null);
+    assert.equal(dg.loadToken(db), null);
+  } finally { dg.setCipher(null); }
+});

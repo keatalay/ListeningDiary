@@ -331,6 +331,13 @@ function buildAppMenu() {
 async function startServer(settings) {
   mode = 'server';
   try {
+    // Keep the Discogs sign-in encrypted with the macOS Keychain.
+    const { safeStorage } = require('electron');
+    require('../src/discogs').setCipher({
+      available: () => safeStorage.isEncryptionAvailable(),
+      encrypt: str => safeStorage.encryptString(str).toString('base64'),
+      decrypt: b64 => safeStorage.decryptString(Buffer.from(b64, 'base64')),
+    });
     const { startApp } = require('../src/app');
     diary = await startApp({ dataDir, port: settings.port || 8080, roonCore: settings.roonCore || '', log });
     url = `http://localhost:${diary.port}`;
