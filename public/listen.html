@@ -15,6 +15,10 @@
   <dl class="facts mbfacts" id="facts"></dl>
   <div class="dg-actions" id="dg"></div>
   <form id="form" autocomplete="off">
+    <label for="service">Where / how</label>
+    <input id="service" maxlength="200" placeholder="e.g. headphones, friend's turntable, late night">
+    <label for="notes">Notes</label>
+    <textarea id="notes" maxlength="2000" rows="6" placeholder="What stood out?"></textarea>
     <div id="manual-fields" hidden>
       <div class="row">
         <div><label for="date">Date</label><input id="date" type="date"></div>
@@ -24,17 +28,13 @@
       <select id="format"></select>
       <div id="pressingBox" hidden>
         <label>Pressing</label>
-        <p class="meta" id="pressingNow"></p>
-        <div id="pressing"></div>
+        <p class="meta"><span id="pressingNow"></span> <button class="linkbtn" type="button" id="pressingToggle">Change</button></p>
+        <div id="pressing" hidden></div>
       </div>
     </div>
-    <label for="service">Where / how</label>
-    <input id="service" maxlength="200" placeholder="e.g. headphones, friend's turntable, late night">
-    <label for="notes">Notes</label>
-    <textarea id="notes" maxlength="2000" rows="6" placeholder="What stood out?"></textarea>
     <div class="edit-actions">
-      <button class="btn" id="save" type="submit" disabled>Save</button>
-      <span class="meta" id="msg" role="status"></span>
+      <span class="save-state" id="msg" role="status" aria-live="polite">Changes save automatically.</span>
+      <button class="linkbtn" id="retry" type="button" hidden>Try again</button>
       <span style="flex:1"></span>
       <button class="linkbtn danger" id="remove" type="button">Remove This Listen</button>
     </div>
@@ -77,7 +77,7 @@ async function load() {
     ['Added', l.source === 'manual' ? 'by hand' : 'from Roon'],
   ].filter(f => f[1]);
   $('facts').replaceChildren(...facts.flatMap(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
-  if (!dirty) fillForm();
+  if (!dirty && !saving) fillForm();
   LD.discogsActions($('dg'), { releaseId: l.discogs_release_id, discogsUrl: null });
   $('tracks-sec').hidden = !l.tracks.length;
   $('tracks').replaceChildren(...l.tracks.map((t, i) => el('li', {}, el('span', { class: 'n' }, i + 1), el('span', { class: 't' }, t.track),
@@ -94,12 +94,19 @@ async function setupPressing() {
   const st = await LD.discogs();
   if (!st.configured) return;
   if (masterId === undefined) { try { masterId = (await LD.api('/api/discogs/album/' + l.album_id)).master_id; } catch { masterId = null; } }
-  $('pressingNow').textContent = l.edition ? 'Now: ' + l.edition : 'Not set.';
+  $('pressingNow').textContent = l.edition || 'Not set.';
+  $('pressingToggle').textContent = l.edition ? 'Change' : 'Pick the pressing';
+  $('pressing').hidden = true;
   if (!masterId) { $('pressingBox').hidden = !l.edition; $('pressing').replaceChildren(); return; }
   $('pressingBox').hidden = !LD.pressingFormats.has($('format').value);
   picker = LD.pressingPicker($('pressing'), { masterId, format: $('format').value, selectedId: l.discogs_release_id,
-    onChange: v => { pressing = v; dirty = true; $('save').disabled = false; } });
+    onChange: v => { pressing = v; $('pressingNow').textContent = v ? v.summary : 'Not set.'; changed(0); } });
 }
+document.getElementById('pressingToggle').onclick = () => {
+  const p = document.getElementById('pressing');
+  p.hidden = !p.hidden;
+  document.getElementById('pressingToggle').textContent = p.hidden ? (l.edition ? 'Change' : 'Pick the pressing') : 'Close';
+};
 document.getElementById('format').addEventListener('change', () => {
   if (!picker) return;
   $('pressingBox').hidden = !LD.pressingFormats.has($('format').value);
@@ -118,31 +125,54 @@ function fillForm() {
     $('format').value = l.format;
     setupPressing();
   }
-  dirty = false; $('save').disabled = true;
+  dirty = false;
 }
 
 LD.api('/api/formats').then(fs => { $('format').replaceChildren(...fs.map(f => el('option', { value: f.id }, f.label))); if (l) $('format').value = l.format; }).catch(() => {});
-$('form').addEventListener('input', () => { dirty = true; $('save').disabled = false; $('msg').textContent = ''; });
-$('form').addEventListener('submit', async e => {
-  e.preventDefault();
+// Edits save by themselves shortly after you stop typing (and when you leave
+// the field or the page), with the state shown next to the fields.
+let saveTimer = null, saving = null;
+function state(text, cls = '') { $('msg').textContent = text; $('msg').className = 'save-state ' + cls; }
+function changed(delay = 900) {
+  dirty = true; $('retry').hidden = true;
+  state('Editing…');
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(save, delay);
+}
+async function save() {
+  clearTimeout(saveTimer);
+  if (!dirty || !l) return;
+  if (saving) { await saving; if (!dirty) return; }
   const body = { notes: $('notes').value, service: $('service').value };
   if (l.source === 'manual') {
+    if (!$('date').value) { state('Enter a date to save.', 'err'); return; }
     body.format = $('format').value;
     body.listened_at = $('time').value ? new Date(`${$('date').value}T${$('time').value}`).toISOString() : $('date').value;
     if (pressing !== undefined) { body.discogs_release_id = pressing ? pressing.discogs_release_id : null; body.edition = pressing ? pressing.summary : null; }
   }
-  $('save').disabled = true; $('msg').textContent = 'Saving…';
-  try {
-    await LD.api('/api/listens/' + l.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    dirty = false; $('msg').textContent = 'Saved.'; load();
-  } catch (err) { $('save').disabled = false; $('msg').textContent = 'Couldn’t save: ' + err.message; }
-});
+  dirty = false;
+  state('Saving…');
+  saving = LD.api('/api/listens/' + l.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    .then(r => { Object.assign(l, r); if (!dirty) state('✓ Saved at ' + LD.fmtTime.format(new Date()), 'ok'); })
+    .catch(err => { dirty = true; state('Not saved: ' + err.message, 'err'); $('retry').hidden = false; })
+    .finally(() => { saving = null; });
+  return saving;
+}
+$('retry').onclick = () => save();
+const ownField = e => !e.target.closest('.pressing-tools'); // the pressing filter box isn't part of the listen
+$('form').addEventListener('input', e => { if (ownField(e)) changed(); });
+$('form').addEventListener('change', e => { if (ownField(e)) changed(200); });
+$('form').addEventListener('focusout', () => { if (dirty) save(); });
+$('form').addEventListener('submit', e => { e.preventDefault(); save(); });
+// Leaving the page: send what's pending.
+window.addEventListener('pagehide', () => { if (dirty) save(); });
+document.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key === 's') { e.preventDefault(); save(); } });
 $('remove').onclick = async () => {
   if ($('remove').textContent !== 'Confirm Remove') { $('remove').textContent = 'Confirm Remove'; return; }
   await LD.api('/api/listens/' + l.id, { method: 'DELETE' });
   location.href = '/album/' + l.album_id;
 };
-LD.on('changed', () => { if (!dirty) load(); });
+LD.on('changed', () => { if (!dirty && !saving && document.activeElement.closest('#form') == null) load(); });
 load();
 });
 </script>

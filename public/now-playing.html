@@ -41,7 +41,7 @@ function render(list) {
   const big = p.image_key ? '/art/' + encodeURIComponent(p.image_key) : (info && info.cover_url);
   const albumLink = p.album_id ? el('a', { href: '/album/' + p.album_id, style: 'color:inherit;text-decoration:none' }, p.album) : p.album;
   $('np').replaceChildren(el('div', { class: 'np-page' },
-    LD.cover(big, 1000, 'bigcover'),
+    LD.zoomable(LD.cover(big, 1000, 'bigcover'), big),
     el('div', {},
       el('div', { class: 'zone' }, el('span', { class: 'eq' + (p.playing ? '' : ' paused'), 'aria-hidden': 'true' }, el('i'), el('i'), el('i')),
         `${p.playing ? 'Now Playing' : 'Paused'} · ${p.zone_name}`),

@@ -54,7 +54,7 @@
   LD.art = function (url, size = 300) {
     if (!url) return null;
     if (url.startsWith('/art/')) return url.split('?')[0] + '?size=' + size;
-    if (url.includes('coverartarchive.org')) return url.replace(/front-\d+$/, size > 300 ? 'front-500' : 'front-250');
+    if (url.includes('coverartarchive.org')) return url.replace(/front-\d+$/, size > 500 ? 'front-1200' : size > 300 ? 'front-500' : 'front-250');
     return url;
   };
   LD.cover = function (url, size, cls = 'cover') {
@@ -217,15 +217,19 @@
       const q = filter.value.trim().toLowerCase();
       const shown = q ? items.filter(v => v.summary.toLowerCase().includes(q) || (v.title || '').toLowerCase().includes(q)) : items;
       const pick = v => { selected = v; render(total); opts.onChange && opts.onChange(v); };
-      list.replaceChildren(
+      list.replaceChildren(...[
         el('li', { role: 'option', 'aria-selected': !selected ? 'true' : 'false', onclick: () => pick(null) }, el('span', { class: 'radio' }), el('div', { class: 'info' }, 'Not sure / any pressing')),
         ...shown.map(v => el('li', { role: 'option', 'aria-selected': selected && selected.discogs_release_id === v.discogs_release_id ? 'true' : 'false', onclick: () => pick(v) },
           el('span', { class: 'radio' }),
           LD.cover(v.thumb, 80, 'art'),
-          el('div', { class: 'info' }, el('div', {}, v.summary || v.title), v.title ? el('div', { class: 'meta' }, v.title) : null),
+          el('div', { class: 'info' }, el('div', {}, v.summary || v.title,
+            v.in_collection ? el('span', { class: 'badge', title: 'In your Discogs collection' }, '✓ In your collection') : null,
+            !v.in_collection && v.in_wantlist ? el('span', { class: 'badge muted-badge', title: 'In your Discogs wantlist' }, 'In your wantlist') : null),
+            v.title ? el('div', { class: 'meta' }, v.title) : null),
           el('a', { href: v.discogs_url, target: '_blank', rel: 'noopener', class: 'meta', onclick: e => e.stopPropagation(), title: 'Open on Discogs' }, 'Discogs ↗'))),
         !shown.length && items.length ? el('li', { class: 'muted' }, 'No pressings match.') : null,
-        !items.length ? el('li', { class: 'muted' }, allFormats || !format ? 'Discogs lists no pressings.' : `No ${LD.FORMAT_LABEL[format] || format} pressings on Discogs.`) : null);
+        !items.length ? el('li', { class: 'muted' }, allFormats || !format ? 'Discogs lists no pressings.' : `No ${LD.FORMAT_LABEL[format] || format} pressings on Discogs.`) : null,
+      ].filter(Boolean));
       if (total != null) lastTotal = total;
       foot.replaceChildren(...[
         lastTotal != null ? `${LD.plural(lastTotal, 'pressing')}${allFormats || !format ? '' : ' on ' + (LD.FORMAT_LABEL[format] || format)}` : '',
@@ -267,3 +271,58 @@
     root.replaceChildren(...kids);
   };
 })();
+
+// Notes on a listen, edited in place: click the note (or "Add a note"), type,
+// and it saves by itself; Done or Escape closes the editor.
+window.LD.inlineNotes = function (root, listen) {
+  const LD = window.LD, el = LD.el;
+  let timer = null, pending = null;
+  function view() {
+    root.replaceChildren(listen.notes
+      ? el('div', { class: 'notes editable', tabindex: '0', title: 'Click to edit', onclick: edit, onkeydown: e => { if (e.key === 'Enter') edit(); } }, listen.notes)
+      : el('button', { class: 'linkbtn add-note', type: 'button', onclick: edit }, '+ Add a note'));
+  }
+  function edit() {
+    const ta = el('textarea', { class: 'note-input', rows: '3', maxlength: '2000', placeholder: 'What stood out?' });
+    ta.value = listen.notes || '';
+    const st = el('span', { class: 'save-state' }, 'Saves automatically');
+    const done = el('button', { class: 'btn small secondary', type: 'button' }, 'Done');
+    const save = async () => {
+      clearTimeout(timer);
+      if ((ta.value.trim() || null) === (listen.notes || null)) { st.textContent = '✓ Saved'; st.className = 'save-state ok'; return; }
+      st.textContent = 'Saving…'; st.className = 'save-state';
+      pending = LD.api('/api/listens/' + listen.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ notes: ta.value }) })
+        .then(r => { listen.notes = r.notes; st.textContent = '✓ Saved'; st.className = 'save-state ok'; })
+        .catch(e => { st.textContent = 'Not saved: ' + e.message; st.className = 'save-state err'; throw e; });
+      return pending;
+    };
+    const close = async () => { try { await save(); view(); } catch { /* keep editing */ } };
+    ta.addEventListener('input', () => { st.textContent = 'Editing…'; st.className = 'save-state'; clearTimeout(timer); timer = setTimeout(save, 900); });
+    ta.addEventListener('keydown', e => { if (e.key === 'Escape' || ((e.metaKey || e.ctrlKey) && e.key === 'Enter')) { e.preventDefault(); close(); } });
+    done.onclick = close;
+    root.replaceChildren(el('div', { class: 'note-edit' }, ta, el('div', { class: 'edit-actions', style: 'margin-top:6px' }, done, st)));
+    root.editing = true;
+    ta.focus();
+  }
+  root.isEditing = () => !!root.querySelector('textarea');
+  view();
+};
+
+// Click a cover to see it large; click anywhere or press Escape to close.
+window.LD.zoomable = function (img, url) {
+  const LD = window.LD;
+  if (!img || img.tagName !== 'IMG' || !url) return img;
+  img.classList.add('zoomable');
+  img.title = 'Click to enlarge';
+  img.addEventListener('click', () => {
+    const big = LD.el('img', { src: LD.art(url, 1200), alt: '' });
+    big.onerror = () => { big.src = img.src; };
+    const box = LD.el('div', { class: 'lightbox', role: 'dialog', 'aria-label': 'Album cover' }, big);
+    const close = () => { box.remove(); document.removeEventListener('keydown', onKey); };
+    const onKey = e => { if (e.key === 'Escape') close(); };
+    box.onclick = close;
+    document.addEventListener('keydown', onKey);
+    document.body.append(box);
+  });
+  return img;
+};

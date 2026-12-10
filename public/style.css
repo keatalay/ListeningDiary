@@ -228,3 +228,17 @@ select:hover { border-color: var(--muted); }
 li[aria-selected=true] > .radio { border-color: var(--accent); background: radial-gradient(var(--accent) 45%, transparent 50%); }
 .pressing-foot { margin-top: 6px; }
 .dg-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+.badge.muted-badge { border-color: var(--line); color: var(--muted); }
+.save-state { font-size: 0.85rem; color: var(--muted); }
+.save-state.ok { color: var(--accent); }
+.save-state.err { color: var(--err); }
+.notes.editable { cursor: text; border-radius: 6px; padding: 2px 6px; margin: 4px -6px 0; }
+.notes.editable:hover { background: var(--hover); }
+.add-note { margin-top: 6px; font-size: 0.85rem; color: var(--muted); }
+.add-note:hover { color: var(--accent); }
+.note-edit { margin-top: 8px; }
+.note-edit textarea { min-height: 64px; }
+/* Large cover */
+.zoomable { cursor: zoom-in; }
+.lightbox { position: fixed; inset: 0; z-index: 100; background: rgba(0,0,0,.85); display: flex; align-items: center; justify-content: center; cursor: zoom-out; padding: 4vmin; }
+.lightbox img { max-width: 92vmin; max-height: 92vmin; width: auto; height: auto; border-radius: 8px; box-shadow: 0 30px 80px rgba(0,0,0,.6); }

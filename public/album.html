@@ -63,7 +63,7 @@ function renderHead() {
   const cover = a.artwork_url || (info && info.cover_url);
   const stat = (big, small) => el('div', {}, el('b', {}, big), el('span', {}, small));
   $('head').replaceChildren(el('div', { class: 'album-head' },
-    LD.cover(cover, 600, 'bigcover'),
+    LD.zoomable(LD.cover(cover, 600, 'bigcover'), cover),
     el('div', {},
       el('h1', {}, a.title),
       el('p', { class: 'by', style: 'font-size:1.15rem;margin:0' }, a.artist, a.year ? el('span', { class: 'muted' }, ' · ' + a.year) : null),
@@ -76,6 +76,9 @@ function renderHead() {
     collectBox);
   setupDiscogs();
 }
+
+function noteBox(l) { const d = el('div', { class: 'note-slot' }); LD.inlineNotes(d, l); return d; }
+const editingNotes = () => [...document.querySelectorAll('.note-slot')].some(d => d.isEditing && d.isEditing());
 
 function renderHistory() {
   if (!data.listens.length) { $('history').replaceChildren(el('li', { class: 'muted' }, 'No listens.')); return; }
@@ -99,9 +102,9 @@ function renderHistory() {
       el('div', { class: 'head' },
         el('div', {}, el('a', { class: 'when', href: '/listen/' + l.id }, LD.fmtWhen(l.listened_at)),
           l.status === 'pending' ? el('a', { class: 'badge', href: '/review' }, 'waiting for review') : null),
-        el('span', {}, el('a', { href: '/listen/' + l.id, style: 'margin-right:16px;font-size:0.9rem' }, l.notes ? 'Details ›' : 'Add notes ›'), remove)),
+        el('span', {}, el('a', { href: '/listen/' + l.id, style: 'margin-right:16px;font-size:0.9rem' }, 'Details ›'), remove)),
       el('div', { class: 'meta' }, facts),
-      l.notes ? el('div', { class: 'notes' }, l.notes) : null,
+      noteBox(l),
       l.tracks && l.tracks.length ? el('details', {}, el('summary', {}, 'Tracks played'),
         el('ol', {}, ...l.tracks.map(t => el('li', {}, el('span', {}, t.track),
           el('span', { class: 'muted' }, LD.fmtClock(t.played_seconds) + (t.length_seconds ? ' / ' + LD.fmtClock(t.length_seconds) : '')))))) : null);
@@ -120,7 +123,8 @@ function renderInfo() {
   $('mb').replaceChildren(LD.renderMbInfo(info, { heard }));
 }
 
-LD.on('changed', load);
+// Don't redraw under someone typing a note; their own saves already show.
+LD.on('changed', () => { if (!editingNotes()) load(); });
 load();
 });
 </script>

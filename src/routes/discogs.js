@@ -35,7 +35,7 @@ router.get('/api/discogs/album/:id', async (req, res) => {
 
 router.get('/api/discogs/masters/:id/versions', async (req, res) => {
   try {
-    const v = await dg.versions(req.params.id, { format: req.query.format || null, page: Number(req.query.page) || 1 });
+    const v = await dg.versions(req.params.id, { db: db(req), format: req.query.format || null, page: Number(req.query.page) || 1 });
     if (!v) return res.status(404).json({ error: 'no such master release' });
     res.json(v);
   } catch (e) { fail(res, e); }

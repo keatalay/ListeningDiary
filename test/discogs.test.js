@@ -72,3 +72,17 @@ test('connecting an account (OAuth 1.0a) and adding to the collection', async ()
   dg.disconnect(db);
   assert.equal(dg.account(db), null);
 });
+
+test('pressings show which ones are in the connected user\'s collection, with no extra requests', async () => {
+  const db = openDb(':memory:');
+  dg.setSetting(db, 'discogs_oauth', { token: 'at', secret: 'ats', username: 'kerem' });
+  const body = JSON.parse(JSON.stringify(versionsFixture));
+  body.versions[0].stats.user.in_collection = 1;
+  body.versions[0].released = '0';
+  const calls = [];
+  const v = await dg.versions(553, { db, app, fetchImpl: fakeFetch([[/versions/, 200, body]], calls) });
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].init.headers.Authorization, /oauth_token="at"/);
+  assert.equal(v.versions[0].in_collection, true);
+  assert.ok(!/ · 0$/.test(v.versions[0].summary), 'unknown year "0" is left out');
+});

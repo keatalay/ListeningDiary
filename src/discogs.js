@@ -121,7 +121,8 @@ function searchResult(r) {
 // One line describing a pressing: "Vinyl, LP, Album, Reissue · Blue Note BLP 1577 · US · 1958"
 function versionSummary(v) {
   const fmt = [...(v.major_formats || []), ...String(v.format || '').split(',').map(s => s.trim()).filter(Boolean)];
-  return [[...new Set(fmt)].join(', '), [v.label, v.catno && v.catno !== 'none' ? v.catno : null].filter(Boolean).join(' '), v.country, v.released]
+  const released = v.released && v.released !== '0' ? v.released : null; // Discogs uses "0" for unknown
+  return [[...new Set(fmt)].join(', '), [v.label, v.catno && v.catno !== 'none' ? v.catno : null].filter(Boolean).join(' '), v.country, released]
     .filter(Boolean).join(' · ');
 }
 function versionResult(v) {
@@ -130,6 +131,9 @@ function versionResult(v) {
     released: v.released || null, formats: v.major_formats || [], format_details: v.format || null,
     thumb: v.thumb || null, summary: versionSummary(v), discogs_url: `https://www.discogs.com/release/${v.id}`,
     have: v.stats && v.stats.community ? v.stats.community.in_collection : null,
+    // Only filled in when the request is made as the connected user.
+    in_collection: !!(v.stats && v.stats.user && v.stats.user.in_collection),
+    in_wantlist: !!(v.stats && v.stats.user && v.stats.user.in_wantlist),
   };
 }
 
@@ -152,7 +156,10 @@ async function search(q, { limit = 8, ...opts } = {}) {
 async function versions(masterId, { format = null, page = 1, perPage = 50, ...opts } = {}) {
   const p = new URLSearchParams({ page, per_page: perPage, sort: 'released', sort_order: 'asc' });
   if (format && FORMAT_FILTER[format]) p.set('format', FORMAT_FILTER[format]);
-  const body = await request(`/masters/${Number(masterId)}/versions?${p}`, opts);
+  const asUser = opts.db && account(opts.db);
+  const url = `/masters/${Number(masterId)}/versions?${p}`;
+  // If the sign-in stopped working (revoked on Discogs), still show the pressings.
+  const body = asUser ? await request(url, { ...opts, user: true }).catch(e => (e.status === 401 ? request(url, opts) : Promise.reject(e))) : await request(url, opts);
   if (!body) return null;
   return {
     versions: (body.versions || []).map(versionResult),
