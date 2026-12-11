@@ -1,23 +1,40 @@
 'use strict';
 // People credited across albums (src/people.js): a person's page lists every
-// album in the diary they're on.
+// album in the diary they're on. Also the album page's Discogs personnel.
 const path = require('path');
 const express = require('express');
-const { personDetail, topPeople, MBID } = require('../people');
+const { personDetail, topPeople, validKey, discogsOnlyCredits } = require('../people');
+const dg = require('../discogs');
+const dgc = require('../dgcredits');
 
 const router = express.Router();
 
-router.get('/person/:mbid', (req, res) => res.sendFile(path.join(__dirname, '..', '..', 'public', 'person.html')));
+router.get('/person/:key', (req, res) => res.sendFile(path.join(__dirname, '..', '..', 'public', 'person.html')));
 
 router.get('/api/people', (req, res) => {
   res.json(topPeople(req.app.locals.db, { limit: Math.min(Number(req.query.limit) || 50, 500) }));
 });
 
-router.get('/api/people/:mbid', (req, res) => {
-  if (!MBID.test(req.params.mbid)) return res.status(400).json({ error: 'not a MusicBrainz artist id' });
-  const d = personDetail(req.app.locals.db, req.params.mbid);
+// :key is a MusicBrainz artist id or "discogs-<Discogs artist id>".
+router.get('/api/people/:key', (req, res) => {
+  if (!validKey(req.params.key)) return res.status(400).json({ error: 'not a MusicBrainz or Discogs artist id' });
+  const d = personDetail(req.app.locals.db, req.params.key);
   if (!d) return res.status(404).json({ error: 'nobody by that id in the diary' });
   res.json(d);
+});
+
+// Personnel Discogs credits on this album that MusicBrainz doesn't, looked
+// up on first view (or by the background prefetcher) and then kept.
+router.get('/api/albums/:id/discogs-credits', async (req, res, next) => {
+  if (!/^\d+$/.test(req.params.id)) return next();
+  const db = req.app.locals.db, id = Number(req.params.id);
+  if (!db.prepare('SELECT 1 FROM albums WHERE id = ?').get(id)) return res.status(404).json({ error: 'no such album' });
+  let release = dgc.filedRelease(db, id), error = null;
+  if (dgc.needsDiscogs(db, id)) {
+    try { release = await dgc.discogsCredits(db, id); }
+    catch (e) { error = e.message; }
+  }
+  res.json({ configured: !!dg.appCredentials(), release, credits: release ? discogsOnlyCredits(db, id) : [], error });
 });
 
 module.exports = router;

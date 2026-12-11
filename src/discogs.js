@@ -276,7 +276,7 @@ async function addToWantlist(db, releaseId, opts = {}) {
 }
 
 module.exports = {
-  appCredentials, search, versions, findMaster, release, versionSummary, searchResult, cleanArtist,
+  request, appCredentials, search, versions, findMaster, release, versionSummary, searchResult, cleanArtist,
   startConnect, finishConnect, account, disconnect, collectionStatus, folders, addToCollection, addToWantlist,
   getSetting, setSetting, setCipher, loadToken, saveToken, FORMAT_FILTER,
 };

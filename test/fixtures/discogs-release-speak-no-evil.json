@@ -1,0 +1,24 @@
+{
+  "id": 1234567,
+  "title": "Speak No Evil",
+  "master_id": 59587,
+  "uri": "https://www.discogs.com/release/1234567-Wayne-Shorter-Speak-No-Evil",
+  "artists": [{ "name": "Wayne Shorter", "anv": "", "join": "", "role": "", "tracks": "", "id": 22050 }],
+  "extraartists": [
+    { "name": "Ron Carter", "anv": "", "join": "", "role": "Bass", "tracks": "", "id": 26476 },
+    { "name": "Freddie Hubbard", "anv": "", "join": "", "role": "Trumpet", "tracks": "", "id": 30626 },
+    { "name": "Herbie Hancock", "anv": "", "join": "", "role": "Piano", "tracks": "", "id": 7006 },
+    { "name": "Elvin Jones", "anv": "", "join": "", "role": "Drums", "tracks": "", "id": 26481 },
+    { "name": "Wayne Shorter", "anv": "", "join": "", "role": "Tenor Saxophone, Written-By", "tracks": "", "id": 22050 },
+    { "name": "Rudy Van Gelder", "anv": "Rudy Van Gelder", "join": "", "role": "Recorded By [Recording Engineer]", "tracks": "", "id": 263434 },
+    { "name": "Alfred Lion", "anv": "", "join": "", "role": "Producer", "tracks": "", "id": 263435 },
+    { "name": "Reid Miles", "anv": "", "join": "", "role": "Design [Cover], Photography By [Cover Photo]", "tracks": "", "id": 263436 },
+    { "name": "Leonard Feather", "anv": "L. Feather", "join": "", "role": "Liner Notes", "tracks": "", "id": 263437 },
+    { "name": "John Smith (2)", "anv": "", "join": "", "role": "Lacquer Cut By", "tracks": "", "id": 999 }
+  ],
+  "tracklist": [
+    { "position": "A1", "type_": "track", "title": "Witch Hunt", "duration": "8:07", "extraartists": [] },
+    { "position": "A2", "type_": "track", "title": "Fee-Fi-Fo-Fum", "duration": "5:51",
+      "extraartists": [{ "name": "Wayne Shorter", "anv": "", "join": "", "role": "Arranged By", "tracks": "", "id": 22050 }] }
+  ]
+}

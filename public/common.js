@@ -171,8 +171,11 @@
 
   // ---- MusicBrainz details (album and Now Playing pages) ------------------------
   // info: from /api/albums/:id/info. opts.track: current track title to highlight.
+  // opts.discogs: /api/albums/:id/discogs-credits, personnel Discogs adds.
   LD.renderMbInfo = function (info, opts = {}) {
-    if (!info) return el('p', { class: 'muted' }, 'No MusicBrainz entry found for this album.');
+    const dgx = opts.discogs && opts.discogs.release && opts.discogs.credits.length ? opts.discogs : null;
+    if (!info && !dgx) return el('p', { class: 'muted' }, 'No MusicBrainz entry found for this album.');
+    if (!info) info = { credits: [], artists: [], media: [], labels: [], genres: [], none: true };
     const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
     const facts = [
       ['Released', info.first_release_date],
@@ -202,12 +205,13 @@
     // to the person's page, with a count of the other albums.
     const people = opts.people || {};
     const who = c => {
-      const n = c.id && people[c.id];
-      if (!n) return el('span', { class: 'who' }, c.name);
-      return el('span', { class: 'who' }, el('a', { class: 'person-link', href: '/person/' + c.id, title: `${c.name} is on ${LD.plural(n, 'other album')} in your diary` }, c.name),
+      const key = c.key || c.id, n = c.others != null ? c.others : c.id && people[c.id];
+      if (!n || !key) return el('span', { class: 'who' }, c.name);
+      return el('span', { class: 'who' }, el('a', { class: 'person-link', href: '/person/' + key, title: `${c.name} is on ${LD.plural(n, 'other album')} in your diary` }, c.name),
         el('span', { class: 'also' }, '+' + n));
     };
-    const creditItem = c => el('li', {}, who(c), c.roles.length ? el('span', { class: 'muted' }, c.roles.join(', ')) : null);
+    const creditItem = c => el('li', {}, who(c), c.roles.length || c.from ? el('span', { class: 'muted' }, c.roles.join(', '),
+      c.from ? el('span', { class: 'from', title: 'Credited on Discogs, not MusicBrainz' }, c.roles.length ? ' · Discogs' : 'Discogs') : null) : null);
     const creditBlock = (title, list) => list.length ? el('section', { class: 'credits' }, el('h3', {}, title),
       el('ul', {}, ...list.map(creditItem))) : null;
     const byKind = (list, kind) => list.filter(c => c.kind === kind);
@@ -215,19 +219,32 @@
       out.push(el('section', { class: 'credits this-track' }, el('h3', {}, 'On this track'),
         el('ul', {}, ...current.credits.map(creditItem))));
     }
+    // Discogs personnel MusicBrainz doesn't credit, after MusicBrainz's own.
+    const extra = dgx ? dgx.credits.map(c => ({ ...c, from: 'discogs' })) : [];
     // The album's own artists lead the personnel when they're on other albums
     // you've heard and aren't credited by instrument already.
-    const performers = byKind(info.credits, 'performer');
-    const leaders = (info.artists || []).filter(a => people[a.id] && !performers.some(c => c.id === a.id))
-      .map(a => ({ ...a, kind: 'performer', roles: ['album artist'] }));
-    out.push(el('div', { class: 'mb-cols' },
-      el('section', {}, el('h3', {}, 'Tracks'), tracklist),
-      el('div', {},
-        creditBlock('Personnel', [...leaders, ...performers]),
-        creditBlock('Production', byKind(info.credits, 'production')),
-        creditBlock('Writing', byKind(info.credits, 'writing')),
-        info.credits.length ? null : el('p', { class: 'muted' }, 'MusicBrainz has no credits for this release yet.'))));
-    out.push(el('p', { class: 'source muted' }, 'From ', el('a', { href: info.musicbrainz_url, target: '_blank', rel: 'noopener' }, 'MusicBrainz'), '.'));
+    const performers = [...byKind(info.credits, 'performer'), ...byKind(extra, 'performer')];
+    const leaders = [
+      ...(info.artists || []).filter(a => people[a.id] && !performers.some(c => c.id === a.id)),
+      ...byKind(extra, 'artist').filter(a => a.others),
+    ].map(a => ({ ...a, kind: 'performer', roles: ['album artist'] }));
+    const production = [...byKind(info.credits, 'production'), ...byKind(extra, 'production')];
+    const writing = [...byKind(info.credits, 'writing'), ...byKind(extra, 'writing')];
+    const credits = el('div', {},
+      creditBlock('Personnel', [...leaders, ...performers]),
+      creditBlock('Production', production),
+      creditBlock('Writing', writing),
+      performers.length + production.length + writing.length ? null : el('p', { class: 'muted' }, 'MusicBrainz has no credits for this release yet.'));
+    if (info.none) {
+      out.length = 0;
+      out.push(el('p', { class: 'muted' }, 'No MusicBrainz entry found for this album.'), credits);
+    } else {
+      out.push(el('div', { class: 'mb-cols' }, el('section', {}, el('h3', {}, 'Tracks'), tracklist), credits));
+    }
+    out.push(el('p', { class: 'source muted' }, 'From ',
+      info.musicbrainz_url ? el('a', { href: info.musicbrainz_url, target: '_blank', rel: 'noopener' }, 'MusicBrainz') : null,
+      info.musicbrainz_url && dgx ? ' and Discogs' : dgx ? 'Discogs' : null, '.',
+      dgx ? LD.discogsCredit(dgx.release.url) : null));
     return el('div', { class: 'mb' }, ...out);
   };
 })();
