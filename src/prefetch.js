@@ -5,10 +5,11 @@
 // Failed lookups (MusicBrainz busy, network down) are retried later with
 // growing pauses; nothing here ever blocks a page.
 const { albumInfo } = require('./mbinfo');
+const dgc = require('./dgcredits');
 
 const BACKOFF_MIN = [1, 5, 30, 120, 360]; // minutes between attempts
 
-function startPrefetcher({ db, tracker, log = () => {}, sweepMinutes = 10, lookup = albumInfo, timers = { setTimeout, clearTimeout, setInterval, clearInterval } } = {}) {
+function startPrefetcher({ db, tracker, log = () => {}, sweepMinutes = 10, lookup = albumInfo, discogs = { needs: dgc.needsDiscogs, lookup: dgc.discogsCredits }, timers = { setTimeout, clearTimeout, setInterval, clearInterval } } = {}) {
   const queue = new Map(); // key -> { album, attempts, notBefore }
   let running = false, stopped = false, wake = null;
 
@@ -49,16 +50,22 @@ function startPrefetcher({ db, tracker, log = () => {}, sweepMinutes = 10, looku
       .then(async () => {
         // Already cached (e.g. a page looked it up)? Then there's nothing to do.
         // Summaries from an older version count as missing, so they get refreshed.
-        if (await lookup(db, e.album, { cacheOnly: true }) !== undefined) return;
-        await lookup(db, e.album, { strict: true });
-        log(`[musicbrainz] cached "${e.album.title}"`);
+        if (await lookup(db, e.album, { cacheOnly: true }) === undefined) {
+          await lookup(db, e.album, { strict: true });
+          log(`[musicbrainz] cached "${e.album.title}"`);
+        }
+        // Then personnel from Discogs (when this build has a Discogs key).
+        if (e.album.id && discogs.needs(db, e.album.id)) {
+          await discogs.lookup(db, e.album.id);
+          log(`[discogs] credits for "${e.album.title}"`);
+        }
       })
       .then(() => queue.delete(k), err => {
         e.attempts++;
-        if (e.attempts > BACKOFF_MIN.length) { queue.delete(k); log(`[musicbrainz] giving up on "${e.album.title}" for now: ${err.message}`); return; }
+        if (e.attempts > BACKOFF_MIN.length) { queue.delete(k); log(`[lookup] giving up on "${e.album.title}" for now: ${err.message}`); return; }
         e.notBefore = Date.now() + BACKOFF_MIN[e.attempts - 1] * 60000;
         e.front = false;
-        log(`[musicbrainz] "${e.album.title}" failed (${err.message}); retrying in ${BACKOFF_MIN[e.attempts - 1]} min`);
+        log(`[lookup] "${e.album.title}" failed (${err.message}); retrying in ${BACKOFF_MIN[e.attempts - 1]} min`);
       })
       .finally(() => { running = false; if (!stopped) timers.setTimeout(kick, 0); });
   }
@@ -67,7 +74,8 @@ function startPrefetcher({ db, tracker, log = () => {}, sweepMinutes = 10, looku
   function sweep() {
     for (const a of db.prepare('SELECT * FROM albums ORDER BY id DESC').all()) {
       const album = fromRow(a);
-      Promise.resolve(lookup(db, album, { cacheOnly: true })).then(v => { if (v === undefined) add(album); }).catch(() => {});
+      Promise.resolve(lookup(db, album, { cacheOnly: true }))
+        .then(v => { if (v === undefined || discogs.needs(db, album.id)) add(album); }).catch(() => {});
     }
   }
 

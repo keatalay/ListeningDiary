@@ -19,7 +19,7 @@
 document.addEventListener('DOMContentLoaded', () => {
 const { el } = LD;
 const $ = id => document.getElementById(id);
-const mbid = location.pathname.split('/').pop();
+const key = location.pathname.split('/').pop();
 // Back to the album this came from, when it did.
 if (document.referrer) {
   const r = new URL(document.referrer);
@@ -31,14 +31,16 @@ if (document.referrer) {
 
 async function load() {
   let d;
-  try { d = await LD.api('/api/people/' + mbid); }
+  try { d = await LD.api('/api/people/' + key); }
   catch { $('head').replaceChildren(el('h1', {}, 'Not in your diary'), el('p', { class: 'muted' }, 'No album you’ve listened to credits this person.')); $('grid').replaceChildren(); return; }
   const { person: p, albums, stats } = d;
   document.title = `${p.name} · Fermata`;
   $('head').replaceChildren(
     el('h1', {}, p.name),
-    el('p', { class: 'muted', style: 'margin-top:0' }, `On ${LD.plural(stats.albums, 'album')} in your diary · ${LD.plural(stats.plays, 'listen')} · `,
-      el('a', { href: p.musicbrainz_url, target: '_blank', rel: 'noopener' }, 'MusicBrainz ↗')));
+    el('p', { class: 'muted', style: 'margin-top:0' }, `On ${LD.plural(stats.albums, 'album')} in your diary · ${LD.plural(stats.plays, 'listen')}`,
+      p.musicbrainz_url ? [' · ', el('a', { href: p.musicbrainz_url, target: '_blank', rel: 'noopener' }, 'MusicBrainz ↗')] : null,
+      p.discogs_url ? [' · ', el('a', { href: p.discogs_url, target: '_blank', rel: 'noopener' }, 'Discogs ↗')] : null),
+    albums.some(a => a.sources.includes('discogs')) ? el('p', { class: 'muted', style: 'font-size:0.8rem' }, 'Credits from MusicBrainz and Discogs.', LD.discogsCredit(p.discogs_url || 'https://www.discogs.com')) : null);
   $('grid').replaceChildren(...albums.map(a => el('a', { href: '/album/' + a.id },
     LD.cover(a.artwork_url, 300),
     el('div', { class: 'title' }, a.title),

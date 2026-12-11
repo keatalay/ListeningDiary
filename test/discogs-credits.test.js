@@ -1,0 +1,105 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const { openDb, upsertAlbum, insertListen } = require('../src/db');
+const { saveCredits, saveDiscogsCredits, discogsOnlyCredits, otherAlbumCounts, personDetail } = require('../src/people');
+const { releaseCredits, readRole, splitRoles, discogsCredits, needsDiscogs } = require('../src/dgcredits');
+// Shaped like Discogs' GET /releases/:id (hand-made; the API is unreachable from CI).
+const release = require('./fixtures/discogs-release-speak-no-evil.json');
+
+const RON = '9d8ab5bb-9a8e-4e6d-8b0d-4b57a4b1a5a1';
+const FREDDIE = '11111111-0000-4000-8000-000000000006';
+const listen = (db, albumId, extra = {}) =>
+  insertListen(db, { album_id: albumId, listened_at: '2026-12-01', source: 'manual', format: 'vinyl', status: 'accepted', ...extra });
+const mbInfo = (relId, credits) => ({ v: 2, release_id: relId, artists: [], credits });
+
+test('reads Discogs roles: splits lists, keeps details, sorts into kinds', () => {
+  assert.deepEqual(splitRoles('Design [Cover, Back], Photography By'), ['Design [Cover, Back]', 'Photography By']);
+  assert.deepEqual(readRole('Bass [Acoustic]'), { role: 'bass (acoustic)', kind: 'performer' });
+  assert.deepEqual(readRole('Written-By'), { role: 'written by', kind: 'writing' });
+  assert.equal(readRole('Recorded By [Recording Engineer]').kind, 'production');
+  assert.equal(readRole('Tenor Saxophone').kind, 'performer');
+  const rows = releaseCredits(release);
+  const wayne = rows.filter(r => r.discogs_id === 22050);
+  assert.deepEqual(wayne.map(r => r.kind).sort(), ['artist', 'performer', 'writing']);
+  assert.deepEqual(wayne.find(r => r.kind === 'writing').roles, ['written by', 'arranged by'], 'track credits count too');
+  assert.equal(rows.find(r => r.name === 'Leonard Feather').credited_as, 'L. Feather');
+  assert.equal(rows.find(r => r.discogs_id === 999).name, 'John Smith');
+  assert.equal(rows.find(r => r.discogs_id === 999).ambiguous, true);
+});
+
+test('joins Discogs people to MusicBrainz people and links them across albums', () => {
+  const db = openDb(':memory:');
+  const sne = upsertAlbum(db, { title: 'Speak No Evil', artist: 'Wayne Shorter' });
+  const hub = upsertAlbum(db, { title: 'Hub-Tones', artist: 'Freddie Hubbard' });
+  const mv = upsertAlbum(db, { title: 'Maiden Voyage', artist: 'Herbie Hancock' });
+  for (const a of [sne, hub, mv]) listen(db, a);
+  // MusicBrainz only knows Ron Carter on Speak No Evil.
+  saveCredits(db, sne, mbInfo('r-sne', [{ id: RON, name: 'Ron Carter', artist_name: 'Ron Carter', kind: 'performer', roles: ['double bass'] }]));
+  saveDiscogsCredits(db, sne, releaseCredits(release), '1234567:1');
+
+  const ron = db.prepare("SELECT * FROM people WHERE name = 'Ron Carter'").all();
+  assert.equal(ron.length, 1, 'one Ron Carter');
+  assert.equal(ron[0].mbid, RON);
+  assert.equal(ron[0].discogs_id, 26476);
+  const extra = discogsOnlyCredits(db, sne);
+  assert.ok(!extra.some(c => c.name === 'Ron Carter'), 'already credited by MusicBrainz');
+  assert.ok(extra.some(c => c.name === 'Freddie Hubbard' && c.kind === 'performer' && c.roles[0] === 'trumpet'));
+  assert.ok(extra.some(c => c.name === 'Rudy Van Gelder' && c.kind === 'production'));
+
+  // Freddie on another album, from Discogs alone: one person, two albums.
+  saveDiscogsCredits(db, hub, [{ discogs_id: 30626, name: 'Freddie Hubbard', kind: 'artist', roles: [] },
+    { discogs_id: 30626, name: 'Freddie Hubbard', kind: 'performer', roles: ['trumpet'] }], '555:1');
+  const f = personDetail(db, 'discogs-30626');
+  assert.deepEqual(f.albums.map(a => a.title).sort(), ['Hub-Tones', 'Speak No Evil']);
+  assert.equal(f.person.discogs_url, 'https://www.discogs.com/artist/30626');
+  assert.equal(discogsOnlyCredits(db, sne).find(c => c.name === 'Freddie Hubbard').others, 1);
+
+  // MusicBrainz later credits Freddie on Maiden Voyage: the only Freddie Hubbard
+  // known, so he becomes the same person, now reachable by his MusicBrainz id.
+  saveCredits(db, mv, mbInfo('r-mv', [{ id: FREDDIE, name: 'Freddie Hubbard', artist_name: 'Freddie Hubbard', kind: 'performer', roles: ['trumpet'] }]));
+  assert.equal(personDetail(db, FREDDIE).albums.length, 3);
+  assert.deepEqual(otherAlbumCounts(db, [FREDDIE], { excludeAlbumId: mv }), { [FREDDIE]: 2 });
+  assert.equal(personDetail(db, 'discogs-30626').person.key, FREDDIE);
+  // Roles from both sources, without case duplicates.
+  assert.deepEqual(personDetail(db, FREDDIE).albums.find(a => a.title === 'Speak No Evil').roles, ['trumpet']);
+});
+
+test('names Discogs marks as shared never join other people by name alone', () => {
+  const db = openDb(':memory:');
+  const a = upsertAlbum(db, { title: 'A', artist: 'X' }), b = upsertAlbum(db, { title: 'B', artist: 'Y' });
+  saveCredits(db, a, mbInfo('r-a', [{ id: RON, name: 'John Smith', artist_name: 'John Smith', kind: 'production', roles: ['engineer'] }]));
+  saveDiscogsCredits(db, b, [{ discogs_id: 999, name: 'John Smith', kind: 'production', roles: ['lacquer cut by'], ambiguous: true }], '1:1');
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM people WHERE name = 'John Smith'").get().n, 2);
+});
+
+test('looks up the main release of the album on Discogs, or the pressing picked for a listen', async () => {
+  process.env.DISCOGS_KEY = 'k'; process.env.DISCOGS_SECRET = 's';
+  try {
+    const db = openDb(':memory:');
+    const id = upsertAlbum(db, { title: 'Speak No Evil', artist: 'Wayne Shorter' });
+    db.prepare('UPDATE albums SET discogs_master_id = 59587 WHERE id = ?').run(id);
+    listen(db, id);
+    const urls = [];
+    const json = body => ({ ok: true, status: 200, headers: { get: () => null }, text: async () => JSON.stringify(body) });
+    const fetchImpl = async url => {
+      urls.push(url);
+      if (url.endsWith('/masters/59587')) return json({ id: 59587, main_release: 1234567 });
+      if (url.endsWith('/releases/1234567')) return json(release);
+      if (url.endsWith('/releases/7654321')) return json({ ...release, id: 7654321, extraartists: [release.extraartists[0]] });
+      return { ok: false, status: 404, headers: { get: () => null }, text: async () => '' };
+    };
+    assert.equal(needsDiscogs(db, id), true);
+    const r = await discogsCredits(db, id, { fetchImpl });
+    assert.equal(r.release_id, 1234567);
+    assert.equal(needsDiscogs(db, id), false);
+    assert.ok(discogsOnlyCredits(db, id).length >= 8);
+    await discogsCredits(db, id, { fetchImpl });
+    assert.equal(urls.length, 2, 'served from the cache');
+    // Picking a pressing on a listen switches to that pressing's credits.
+    listen(db, id, { listened_at: '2026-12-05', discogs_release_id: 7654321 });
+    assert.equal(needsDiscogs(db, id), true);
+    await discogsCredits(db, id, { fetchImpl });
+    assert.deepEqual(discogsOnlyCredits(db, id).filter(c => c.kind === 'performer').map(c => c.name), ['Ron Carter']);
+  } finally { delete process.env.DISCOGS_KEY; delete process.env.DISCOGS_SECRET; }
+});
