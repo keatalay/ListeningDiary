@@ -2,7 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161617" media="(prefers-color-scheme: dark)">
 <title>Fermata</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css">
@@ -263,15 +265,23 @@ async function jump(mk) {
   const sec = document.getElementById('m-' + mk);
   if (sec) scrollToMonth(sec);
 }
+// Height of what sticks to the top of the window: the header, and the
+// search bar too except on phones, where it scrolls away.
+function stuckHeight() {
+  const bar = document.querySelector('.toolbar');
+  return document.querySelector('.top').offsetHeight + (getComputedStyle(bar).position === 'sticky' ? bar.offsetHeight : 0);
+}
 function scrollToMonth(sec) {
-  const offset = document.querySelector('.top').offsetHeight + document.querySelector('.toolbar').offsetHeight;
+  const offset = stuckHeight();
   window.scrollTo({ top: sec.getBoundingClientRect().top + window.scrollY - offset + 1, behavior: 'smooth' });
 }
+// The full hint doesn't fit beside Jump to… on small phones.
+if (matchMedia('(max-width: 420px)').matches) $('q').placeholder = 'Search';
 $('jump').onchange = e => { if (e.target.value) jump(e.target.value); e.target.value = ''; };
 
 // Mark the month at the top of the window in the timeline.
 function highlightTimeline() {
-  const offset = document.querySelector('.top').offsetHeight + document.querySelector('.toolbar').offsetHeight + 10;
+  const offset = stuckHeight() + 10;
   let current = null;
   for (const s of document.querySelectorAll('.month')) { if (s.getBoundingClientRect().top <= offset) current = s.dataset.month; else break; }
   current = current || (document.querySelector('.month') || {}).dataset?.month;

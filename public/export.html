@@ -2,7 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161617" media="(prefers-color-scheme: dark)">
 <title>Export · Fermata</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css">
@@ -19,6 +21,7 @@
   .export-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
   .grid-opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 12px; margin-bottom: 6px; }
   .grid-opts label { margin-top: 0; }
+  @media (max-width: 520px) { .grid-opts { grid-template-columns: 1fr; gap: 0; } .grid-opts label { margin-top: 12px; } }
   .checks { display: flex; gap: 20px; flex-wrap: wrap; margin: 12px 0 16px; }
   .checks label { display: flex; gap: 8px; align-items: center; margin: 0; font-weight: 500; }
   .checks input { width: auto; margin: 0; accent-color: var(--accent); }

@@ -358,3 +358,86 @@ main.pair label { font-weight: 600; margin-top: 10px; }
 
 /* ---- Person page ---- */
 .grid .meta.role { color: var(--fg); margin-top: 2px; }
+
+/* ---- Phones ---------------------------------------------------------------
+   The nav becomes a tab bar along the bottom, forms get 16px text (smaller
+   makes iOS zoom in on focus), and rows that sit side by side on a Mac stack. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.nav-icon, .nav-short { display: none; }
+@media (max-width: 700px) {
+  :root { --tabbar: calc(58px + env(safe-area-inset-bottom)); }
+  html { scroll-padding-top: 60px; scroll-padding-bottom: calc(var(--tabbar) + 8px); }
+  body { padding-bottom: var(--tabbar); }
+  .top .bar { padding: 10px max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left)); gap: 12px; min-height: 49px; }
+  .np-pill { max-width: 58vw; }
+  /* solid, not blurred: a backdrop-filter would pin the fixed tab bar inside the header */
+  .top { background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .top nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: grid; grid-template-columns: repeat(5, 1fr); gap: 0;
+    padding: 4px max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px, env(safe-area-inset-left));
+    background: color-mix(in srgb, var(--bg) 92%, transparent); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--line); }
+  .top nav a { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 52px; padding: 4px 2px; border-radius: 10px;
+    font-size: 0.7rem; font-weight: 600; -webkit-tap-highlight-color: transparent; }
+  .top nav a[aria-current] { background: none; color: var(--accent); }
+  .top nav a:hover { background: none; }
+  .top nav a:active { background: var(--hover); }
+  .nav-icon { display: block; width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .nav-short { display: block; }
+  .nav-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .top nav .count { position: absolute; top: 2px; left: calc(50% + 6px); margin: 0; font-size: 0.66rem; }
+
+  main, .diary-layout { padding-left: 16px; padding-right: 16px; }
+  main { padding-bottom: 40px; }
+  h1 { font-size: 1.5rem; }
+  input, select, textarea { font-size: 16px; }
+  .btn { padding: 9px 16px; }
+  .btn.small { padding: 7px 14px; }
+  .linkbtn { padding: 6px 0; }
+
+  /* Diary: search on its own row, filters below; the bar scrolls away rather than eating the screen */
+  .toolbar { position: static; flex-wrap: wrap; }
+  .toolbar input { flex: 1 1 50%; min-width: 0; }
+  .toolbar select, #genre { flex: 1 1 40%; min-width: 0; max-width: none; padding-left: 10px; padding-right: 28px; background-position: right 10px center; }
+  .toolbar #jump { flex: 0 0 124px; order: -1; }
+  .toolbar #q { order: -2; }
+  .np-card { gap: 12px; padding: 10px; align-items: flex-start; }
+  .np-card .cover, .np-card .noart { width: 64px; height: 64px; }
+  .np-card .label { flex-wrap: wrap; column-gap: 6px; row-gap: 0; }
+  .np-card .chev { display: none; }
+  .genre-tag { margin-left: 6px; }
+
+  /* Heard in Roon: buttons go under the album, full size */
+  #queue .listens li { flex-wrap: wrap; row-gap: 10px; }
+  #queue .listens li > .info { flex-basis: calc(100% - 74px); }
+  #queue .actions { margin-left: 74px; }
+
+  .np-page { gap: 22px; }
+  .np-page h1 { font-size: 1.7rem; }
+  .np-page .bigcover { max-width: min(100%, 46svh); }
+  .album-head { gap: 18px; }
+  .album-head .bigcover { max-width: 220px; }
+  .album-head .stats { gap: 14px 22px; }
+  .listen-head .cover, .listen-head .noart { width: 96px; height: 96px; }
+  .listen-head h1 { font-size: 1.3rem; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 18px 14px; }
+
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .tile { padding: 12px 14px; }
+  .tile b { font-size: 1.6rem; }
+  .chart-card { padding: 4px 14px 14px; }
+  .toolbar.stats-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stats-filters select, .stats-filters #genre { max-width: none; width: 100%; }
+  .stats-filters .custom-range { grid-column: 1 / -1; display: flex; }
+  .stats-filters .custom-range[hidden] { display: none; }
+  .stats-filters .custom-range input { flex: 1; min-width: 0; }
+  .stats-filters .export-link { justify-self: stretch; text-align: center; }
+  .hbars li { grid-template-columns: minmax(70px, 38%) minmax(0, 1fr) max-content; }
+
+  .pressing-tools { flex-wrap: wrap; }
+  .search-wrap .results { max-height: 50vh; }
+  .disclaimer { margin-bottom: 8px; }
+}
+@media (hover: none) {
+  .listens a.item:hover, .grid a:hover .cover, .np-card:hover { background: none; outline: none; }
+  .np-card:hover { border-color: var(--line); background: var(--card); }
+  .listens a.item:active { background: var(--hover); }
+}

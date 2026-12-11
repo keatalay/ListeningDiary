@@ -2,7 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161617" media="(prefers-color-scheme: dark)">
 <title>Stats · Fermata</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/style.css">
@@ -144,6 +146,9 @@ function showTip(target, title, body) {
   tip.style.left = left + 'px'; tip.style.top = top + 'px';
 }
 const hideTip = () => { tip.hidden = true; };
+// On a phone a tap shows the tooltip; scrolling puts it away.
+window.addEventListener('scroll', hideTip, { passive: true });
+document.addEventListener('pointerdown', e => { if (e.pointerType === 'touch' && !e.target.closest('.cols .col')) hideTip(); });
 addEventListener('scroll', hideTip, { passive: true });
 
 // ---- Charts -----------------------------------------------------------------
@@ -161,8 +166,10 @@ function columns(box, items, { unit = 'listen', label } = {}) {
         const col = el('div', { class: 'col' + (i.onclick ? ' clickable' : ''), tabindex: i.onclick ? '0' : null },
           el('i', { style: `height:${i.value ? Math.max(1.5, 100 * i.value / top) : 0}%` }));
         const show = () => showTip(col, i.title, LD.plural(i.value, unit));
-        col.onmouseenter = show; col.onfocus = show;
-        col.onmouseleave = hideTip; col.onblur = hideTip;
+        // Pointer events so a tap on a phone shows it too; a touch "leaves" as
+        // soon as the finger lifts, so there it stays until the next tap or scroll.
+        col.onpointerenter = show; col.onfocus = show;
+        col.onpointerleave = e => { if (e.pointerType !== 'touch') hideTip(); }; col.onblur = hideTip;
         if (i.onclick) { col.onclick = () => { hideTip(); i.onclick(); }; col.onkeydown = e => { if (e.key === 'Enter') col.onclick(); }; }
         return col;
       }))),
