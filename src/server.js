@@ -4,6 +4,7 @@ const path = require('path');
 const express = require('express');
 const { listListens, listenMonths, listGenres, listAlbums, albumDetail, countPending, acceptListens, rejectListens } = require('./db');
 const { albumInfo } = require('./mbinfo');
+const { libraryStats } = require('./stats');
 
 const PAGES = path.join(__dirname, '..', 'public');
 
@@ -61,7 +62,7 @@ function createServer(ctx) {
     next();
   });
 
-  for (const [route, file] of [['/review', 'review.html'], ['/now-playing', 'now-playing.html'], ['/albums', 'albums.html'], ['/album/:id', 'album.html'], ['/listen/:id', 'listen.html']]) {
+  for (const [route, file] of [['/review', 'review.html'], ['/now-playing', 'now-playing.html'], ['/albums', 'albums.html'], ['/album/:id', 'album.html'], ['/listen/:id', 'listen.html'], ['/stats', 'stats.html']]) {
     app.get(route, (req, res) => res.sendFile(path.join(PAGES, file)));
   }
 
@@ -78,6 +79,14 @@ function createServer(ctx) {
     res.json(listenMonths(ctx.db, { q: req.query.q || null, format: req.query.format || null, genre: req.query.genre || null }));
   });
   app.get('/api/genres', (req, res) => res.json(listGenres(ctx.db)));
+
+  // ---- Stats ---------------------------------------------------------------
+  // ?from=&to= (YYYY-MM-DD, inclusive, local days), format, genre, source, grain.
+  app.get('/api/stats', (req, res) => {
+    const q = req.query;
+    const s = v => (typeof v === 'string' && v ? v : null);
+    res.json(libraryStats(ctx.db, { from: s(q.from), to: s(q.to), format: s(q.format), genre: s(q.genre), source: s(q.source), grain: s(q.grain) }));
+  });
 
   // ---- Albums --------------------------------------------------------------
   app.get('/api/albums', (req, res) => {

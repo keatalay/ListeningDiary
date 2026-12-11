@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stats · Fermata</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script src="/common.js" defer></script>
+</head>
+<body>
+<header id="top"></header>
+<main class="wide stats">
+  <div class="stats-head">
+    <h1>Stats</h1>
+    <p class="muted lede" id="range-label"></p>
+  </div>
+  <div class="toolbar stats-filters">
+    <select id="range" aria-label="Date range"></select>
+    <span class="custom-range" id="custom" hidden>
+      <input type="date" id="from" aria-label="From">
+      <span class="muted">to</span>
+      <input type="date" id="to" aria-label="To">
+    </span>
+    <select id="format" aria-label="Format"><option value="">All formats</option></select>
+    <select id="genre" aria-label="Genre"><option value="">All genres</option></select>
+    <select id="source" aria-label="Source">
+      <option value="">Roon and by hand</option>
+      <option value="roon">Heard in Roon</option>
+      <option value="manual">Added by hand</option>
+    </select>
+    <button class="linkbtn" id="clear" hidden>Clear filters</button>
+    <a class="btn secondary small export-link" id="export" href="/export">Export…</a>
+  </div>
+
+  <section class="tiles" id="tiles" aria-label="Totals"></section>
+  <p class="muted empty" id="empty" hidden>No listens match these filters.</p>
+
+  <div id="charts">
+    <section class="card chart-card">
+      <h2 id="time-title">Listens over time</h2>
+      <div class="cols" id="over-time"></div>
+    </section>
+
+    <div class="two">
+      <section class="card chart-card"><h2>By format</h2><ul class="hbars" id="by-format"></ul></section>
+      <section class="card chart-card"><h2>By genre</h2><ul class="hbars" id="by-genre"></ul><p class="note muted" id="genre-note"></p></section>
+    </div>
+
+    <div class="two">
+      <section class="card chart-card"><h2>Top albums</h2><ol class="top-albums" id="top-albums"></ol></section>
+      <section class="card chart-card"><h2>Top artists</h2><ul class="hbars" id="top-artists"></ul></section>
+    </div>
+
+    <div class="two">
+      <section class="card chart-card"><h2>Release decade</h2><div class="cols short" id="by-decade"></div><p class="note muted" id="decade-note"></p></section>
+      <section class="card chart-card"><h2>Day of the week</h2><div class="cols short" id="by-weekday"></div></section>
+    </div>
+
+    <section class="card chart-card">
+      <h2>Time of day</h2>
+      <div class="cols short" id="by-hour"></div>
+      <p class="note muted" id="hour-note"></p>
+    </section>
+  </div>
+</main>
+<div class="tip" id="tip" role="tooltip" hidden></div>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+const { el } = LD;
+const $ = id => document.getElementById(id);
+const nf = new Intl.NumberFormat();
+const monthShort = new Intl.DateTimeFormat(undefined, { month: 'short' });
+const monthLong = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
+const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+const rangeFmt = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+const weekdayName = d => new Intl.DateTimeFormat(undefined, { weekday: 'short' }).format(new Date(2024, 0, 7 + d)); // 2024-01-07 is a Sunday
+const parseDay = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d || 1); };
+
+// ---- Filters, kept in the URL so a view can be bookmarked ---------------------
+$('range').append(...LD.DATE_PRESETS.map(([v, label]) => el('option', { value: v }, label)));
+$('format').append(...Object.entries(LD.FORMAT_LABEL).map(([v, label]) => el('option', { value: v }, label)));
+const f = { range: 'all', from: '', to: '', format: '', genre: '', source: '' };
+const qs = new URLSearchParams(location.search);
+for (const k of Object.keys(f)) if (qs.get(k)) f[k] = qs.get(k);
+if ((qs.get('from') || qs.get('to')) && !qs.get('range')) f.range = 'custom';
+if (!LD.DATE_PRESETS.some(([v]) => v === f.range)) f.range = 'all';
+
+function dates() {
+  return f.range === 'custom' ? { from: f.from, to: f.to } : LD.dateRange(f.range);
+}
+function query() {
+  const { from, to } = dates();
+  const p = new URLSearchParams();
+  if (from) p.set('from', from);
+  if (to) p.set('to', to);
+  for (const k of ['format', 'genre', 'source']) if (f[k]) p.set(k, f[k]);
+  return p;
+}
+function syncControls() {
+  for (const k of ['range', 'format', 'genre', 'source']) {
+    if (k === 'genre' && f.genre && ![...$('genre').options].some(o => o.value === f.genre)) $('genre').append(el('option', { value: f.genre }, LD.genreLabel(f.genre)));
+    $(k).value = f[k];
+  }
+  const d = dates();
+  $('custom').hidden = f.range !== 'custom';
+  $('from').value = d.from; $('to').value = d.to;
+  $('clear').hidden = f.range === 'all' && !f.format && !f.genre && !f.source;
+  const p = query();
+  $('export').href = '/export' + (p.toString() ? '?' + p : '');
+  // The URL keeps the preset (so "this year" stays current) plus custom dates.
+  const u = new URLSearchParams();
+  if (f.range !== 'all') u.set('range', f.range);
+  if (f.range === 'custom') { if (f.from) u.set('from', f.from); if (f.to) u.set('to', f.to); }
+  for (const k of ['format', 'genre', 'source']) if (f[k]) u.set(k, f[k]);
+  history.replaceState(null, '', location.pathname + (u.toString() ? '?' + u : ''));
+}
+function set(changes) { Object.assign(f, changes); syncControls(); load(); }
+
+$('range').onchange = () => {
+  const v = $('range').value;
+  if (v === 'custom') { const d = dates(); set({ range: v, from: d.from, to: d.to }); $('from').focus(); }
+  else set({ range: v });
+};
+$('from').onchange = () => set({ range: 'custom', from: $('from').value });
+$('to').onchange = () => set({ range: 'custom', to: $('to').value });
+for (const k of ['format', 'genre', 'source']) $(k).onchange = () => set({ [k]: $(k).value });
+$('clear').onclick = () => set({ range: 'all', from: '', to: '', format: '', genre: '', source: '' });
+
+LD.api('/api/genres').then(gs => {
+  const have = new Set([...$('genre').options].map(o => o.value));
+  $('genre').append(...gs.filter(g => !have.has(g.genre)).map(g => el('option', { value: g.genre }, LD.genreLabel(g.genre))));
+  $('genre').value = f.genre;
+}).catch(() => {});
+
+// ---- Tooltip ----------------------------------------------------------------
+const tip = $('tip');
+function showTip(target, title, body) {
+  tip.replaceChildren(el('div', { class: 'tip-title' }, title), el('div', {}, body));
+  tip.hidden = false;
+  const r = target.getBoundingClientRect(), t = tip.getBoundingClientRect();
+  const left = Math.min(Math.max(8, r.left + r.width / 2 - t.width / 2), innerWidth - t.width - 8);
+  const top = r.top - t.height - 8 < 8 ? r.bottom + 8 : r.top - t.height - 8;
+  tip.style.left = left + 'px'; tip.style.top = top + 'px';
+}
+const hideTip = () => { tip.hidden = true; };
+addEventListener('scroll', hideTip, { passive: true });
+
+// ---- Charts -----------------------------------------------------------------
+// Column chart: items [{ label, tick, title, value, onclick }]. tick is the
+// axis text (shown for some columns only); title heads the tooltip.
+function columns(box, items, { unit = 'listen', label } = {}) {
+  const max = Math.max(1, ...items.map(i => i.value));
+  const step = niceStep(max);
+  const top = Math.ceil(max / step) * step;
+  const grid = [];
+  for (let v = step; v <= top; v += step) grid.push(el('div', { class: 'gridline', style: `bottom:${100 * v / top}%` }, el('span', {}, nf.format(v))));
+  box.replaceChildren(
+    el('div', { class: 'plot', role: 'img', 'aria-label': label || '' }, ...grid,
+      el('div', { class: 'bars' }, ...items.map(i => {
+        const col = el('div', { class: 'col' + (i.onclick ? ' clickable' : ''), tabindex: i.onclick ? '0' : null },
+          el('i', { style: `height:${i.value ? Math.max(1.5, 100 * i.value / top) : 0}%` }));
+        const show = () => showTip(col, i.title, LD.plural(i.value, unit));
+        col.onmouseenter = show; col.onfocus = show;
+        col.onmouseleave = hideTip; col.onblur = hideTip;
+        if (i.onclick) { col.onclick = () => { hideTip(); i.onclick(); }; col.onkeydown = e => { if (e.key === 'Enter') col.onclick(); }; }
+        return col;
+      }))),
+    el('div', { class: 'ticks' }, ...items.map(i => el('span', {}, i.tick || '\u00a0', i.tick2 ? el('span', { class: 'tick2' }, i.tick2) : null))));
+}
+function niceStep(max) {
+  const raw = max / 4, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const n = raw / mag;
+  return Math.max(1, (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * mag);
+}
+// Horizontal bars: rows [{ label, value, sub, onclick, active }].
+function hbars(box, rows, total) {
+  const max = Math.max(1, ...rows.map(r => r.value));
+  box.replaceChildren(...rows.map(r => {
+    const li = el('li', { class: (r.onclick ? 'clickable' : '') + (r.active ? ' active' : ''), tabindex: r.onclick ? '0' : null, title: r.onclick ? r.hint : null },
+      el('span', { class: 'hb-label' }, r.label),
+      el('span', { class: 'hb-track' }, el('i', { style: `width:${Math.max(1, 100 * r.value / max)}%` })),
+      el('span', { class: 'hb-value' }, nf.format(r.value), total ? el('span', { class: 'muted' }, ' · ' + Math.round(100 * r.value / total) + '%') : null),
+      r.sub ? el('span', { class: 'hb-sub muted' }, r.sub) : null);
+    if (r.onclick) { li.onclick = r.onclick; li.onkeydown = e => { if (e.key === 'Enter') r.onclick(); }; }
+    return li;
+  }));
+  if (!rows.length) box.replaceChildren(el('li', { class: 'muted none' }, 'Nothing here yet.'));
+}
+
+function tile(value, label, sub) {
+  return el('div', { class: 'tile' }, el('b', {}, value), el('span', {}, label), sub ? el('span', { class: 'sub' }, sub) : null);
+}
+function hours(sec) {
+  const h = sec / 3600;
+  return h >= 10 ? nf.format(Math.round(h)) + ' h' : h >= 1 ? h.toFixed(1) + ' h' : Math.round(sec / 60) + ' min';
+}
+
+function render(s) {
+  const t = s.totals;
+  const d = dates();
+  $('range-label').textContent = (d.from || d.to)
+    ? `${d.from ? rangeFmt.format(parseDay(d.from)) : 'The beginning'} – ${d.to ? rangeFmt.format(parseDay(d.to)) : 'today'}`
+    : t.first_day ? `Since ${rangeFmt.format(parseDay(t.first_day))}` : '';
+  $('empty').hidden = t.listens > 0;
+  $('charts').hidden = t.listens === 0;
+  $('tiles').replaceChildren(
+    tile(nf.format(t.listens), 'Listens', t.days ? `on ${LD.plural(t.days, 'day')}` : null),
+    tile(nf.format(t.albums), 'Albums', t.albums ? `${nf.format(t.new_albums)} new to you` : null),
+    tile(nf.format(t.artists), 'Artists'),
+    tile(t.roon_seconds ? hours(t.roon_seconds) : '—', 'Time in Roon', t.roon_listens ? `over ${LD.plural(t.roon_listens, 'listen')}` : 'no Roon listens'));
+  if (!t.listens) return;
+
+  // Over time; a month or year column narrows the range to it.
+  const g = s.grain;
+  $('time-title').textContent = 'Listens by ' + g;
+  const n = s.over_time.length;
+  const every = g === 'day' ? Math.ceil(n / 10) : 1;
+  columns($('over-time'), s.over_time.map((b, i) => {
+    const date = parseDay(b.period + (g === 'year' ? '-01-01' : ''));
+    // Second tick line: the month (days) or year (months) where it changes.
+    let tick = '', tick2 = '', title;
+    if (g === 'day') { title = dayFmt.format(date); if (i % every === 0) tick = String(date.getDate()); if (i === 0 || date.getDate() === 1) tick2 = monthShort.format(date); }
+    else if (g === 'month') {
+      title = monthLong.format(date);
+      const first = i === 0 || date.getMonth() === 0;
+      if (n <= 24 || first || (n <= 60 && date.getMonth() % 3 === 0)) tick = monthShort.format(date);
+      if (first) tick2 = String(date.getFullYear());
+    }
+    else { title = b.period; tick = n <= 15 || i % Math.ceil(n / 15) === 0 ? b.period : ''; }
+    const onclick = g === 'day' ? null : () => {
+      const y = date.getFullYear(), m = date.getMonth();
+      set(g === 'month' ? { range: 'custom', from: LD.ymd(new Date(y, m, 1)), to: LD.ymd(new Date(y, m + 1, 0)) } : { range: 'custom', from: y + '-01-01', to: y + '-12-31' });
+    };
+    return { title, tick, tick2, value: b.listens, onclick };
+  }), { label: `Listens by ${g}, ${n} ${g}s` });
+  $('over-time').classList.toggle('dense', n > 40);
+
+  hbars($('by-format'), s.by_format.map(r => ({
+    label: LD.FORMAT_LABEL[r.format] || r.format, value: r.listens, sub: LD.plural(r.albums, 'album'),
+    active: f.format === r.format, hint: 'Show only this format',
+    onclick: () => set({ format: f.format === r.format ? '' : r.format }),
+  })), t.listens);
+  hbars($('by-genre'), s.by_genre.slice(0, 12).map(r => ({
+    label: LD.genreLabel(r.genre), value: r.listens, sub: LD.plural(r.albums, 'album'),
+    active: f.genre === r.genre, hint: 'Show only this genre',
+    onclick: () => set({ genre: f.genre === r.genre ? '' : r.genre }),
+  })));
+  $('genre-note').textContent = 'Each album counts toward its top two genres.' + (s.no_genre ? ` ${LD.plural(s.no_genre, 'listen')} without a genre yet.` : '');
+
+  $('top-albums').replaceChildren(...s.top_albums.map((a, i) => el('li', {},
+    el('span', { class: 'rank muted' }, i + 1),
+    el('a', { href: '/album/' + a.id, class: 'ta' }, LD.cover(a.artwork_url, 120),
+      el('span', { class: 'info' }, el('span', { class: 'title' }, a.title), el('span', { class: 'artist muted' }, a.artist))),
+    el('span', { class: 'hb-value' }, LD.plural(a.listens, 'listen')))));
+  hbars($('top-artists'), s.top_artists.map(r => ({ label: r.artist, value: r.listens, sub: LD.plural(r.albums, 'album') })));
+
+  columns($('by-decade'), s.by_decade.map(r => ({ title: `${r.decade}s · ${LD.plural(r.albums, 'album')}`, tick: `${String(r.decade).slice(2)}s`, value: r.listens })),
+    { label: 'Listens by release decade' });
+  $('decade-note').textContent = s.no_year ? `${LD.plural(s.no_year, 'listen')} of albums without a known year aren't shown.` : '';
+  columns($('by-weekday'), s.by_weekday.map(r => ({ title: weekdayName(r.weekday), tick: weekdayName(r.weekday), value: r.listens })), { label: 'Listens by day of the week' });
+  const hourFmt = new Intl.DateTimeFormat(undefined, { hour: 'numeric' });
+  const timed = s.by_hour.reduce((a, r) => a + r.listens, 0);
+  $('by-hour').closest('section').hidden = timed === 0;
+  columns($('by-hour'), s.by_hour.map(r => {
+    const at = new Date(2024, 0, 1, r.hour);
+    return { title: `${hourFmt.format(at)}–${hourFmt.format(new Date(2024, 0, 1, r.hour + 1))}`, tick: r.hour % 6 === 0 ? hourFmt.format(at) : '', value: r.listens };
+  }), { label: 'Listens by hour they started' });
+  $('hour-note').textContent = timed < t.listens ? `By the hour a listen started. ${LD.plural(t.listens - timed, 'listen')} added by hand without a time aren't shown.` : 'By the hour a listen started.';
+}
+
+let gen = 0;
+async function load() {
+  const my = ++gen;
+  const p = query();
+  try {
+    const s = await LD.api('/api/stats' + (p.toString() ? '?' + p : ''));
+    if (my === gen) render(s);
+  } catch (e) {
+    if (my === gen) { $('empty').hidden = false; $('empty').textContent = 'Couldn’t load stats: ' + e.message; }
+  }
+}
+LD.on('changed', () => load());
+syncControls();
+load();
+});
+</script>
+</body>
+</html>
