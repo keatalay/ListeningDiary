@@ -1,13 +1,16 @@
 'use strict';
 // Personnel from Discogs, which often lists the full band on jazz records
 // where MusicBrainz has little. Credits come from the pressing picked for a
-// listen, else the album's main release on Discogs; they're saved as the
+// listen (or the release the album was identified as), merged with its
+// master's main release, which is where Discogs usually keeps the full
+// personnel; with no pressing, from the main release alone. They're saved as the
 // album's 'discogs' credits (src/people.js) and the lookups cached in
 // discogs_cache (migration 007).
 const dg = require('./discogs');
 const { saveDiscogsCredits, discogsOnlyCredits, replaceCredits } = require('./people');
 
-const VERSION = 2; // bump to re-file credits after changing how releases are read (2: album info)
+const VERSION = 3; // bump to re-file credits after changing how they're put together (2: album info, 3: pressing + main release)
+const RELEASE_V = 2; // bump to re-read cached releases after changing what's kept of them
 const MISS_TTL_MS = 7 * 24 * 3600 * 1000;
 const VARIOUS = 194; // Discogs' "Various"
 
@@ -32,6 +35,27 @@ function readRole(r) {
   const kind = WRITING.test(base) ? 'writing' : PRODUCTION.test(base) ? 'production' : 'performer';
   const role = (base + (detail ? ` (${detail})` : '')).toLowerCase().replace(/-by$/, ' by');
   return { role, kind };
+}
+
+// Roles that belong to one pressing and not to the record as a whole.
+const PRESSING_ONLY = /master|lacquer|cut by|transfer|press|plated|manufactur|distribut|market|licens|copyright|phonographic|printed|made by|glass|^label|rights society|reissue/i;
+
+// A pressing's credit rows with the main release's added: people and roles
+// the pressing doesn't list, leaving out the main release's pressing-specific
+// roles (mastering, lacquer cut and the like), which don't apply to it.
+function mergeCredits(pressing, main) {
+  const out = pressing.map(r => ({ ...r, roles: [...r.roles] }));
+  const by = new Map(out.map(r => [r.discogs_id + '\u0001' + r.kind, r]));
+  for (const r of main || []) {
+    const roles = r.roles.filter(role => !PRESSING_ONLY.test(role));
+    if (r.kind !== 'artist' && !roles.length) continue;
+    const k = r.discogs_id + '\u0001' + r.kind;
+    const e = by.get(k);
+    if (e) { for (const role of roles) if (!e.roles.includes(role)) e.roles.push(role); continue; }
+    const row = { ...r, roles };
+    by.set(k, row); out.push(row);
+  }
+  return out;
 }
 
 // A Discogs release as credit rows: [{discogs_id, name, credited_as, kind, roles, ambiguous}]
@@ -116,7 +140,7 @@ const masterOf = (db, master, opts) => cached(db, 'master:' + master, async () =
   const body = await dg.request(`/masters/${Number(master)}`, opts);
   return body ? { main_release: body.main_release || null, year: body.year || null } : null;
 });
-const releaseOf = (db, releaseId, masterInfo, opts) => cached(db, `release:${releaseId}:v${VERSION}`, async () => {
+const releaseOf = (db, releaseId, masterInfo, opts) => cached(db, `release:${releaseId}:v${RELEASE_V}`, async () => {
   const body = await dg.request(`/releases/${Number(releaseId)}`, opts);
   return body ? { release_id: body.id, master_id: body.master_id || null, url: body.uri || `https://www.discogs.com/release/${body.id}`,
     rows: releaseCredits(body), info: releaseInfo(body, masterInfo) } : null;
@@ -183,14 +207,25 @@ async function discogsCredits(db, albumId, opts = {}) {
   if (!releaseId) { saveDiscogsCredits(db, a.id, [], 'none'); return null; }
   const rel = await releaseOf(db, releaseId, masterInfo, opts);
   if (!rel) { saveDiscogsCredits(db, a.id, [], 'none'); return null; }
-  saveDiscogsCredits(db, a.id, rel.rows, `${releaseId}:${VERSION}`);
+  // A pressing often lists little or no personnel; its master's main release
+  // usually has the full credits, so those are added.
+  let rows = rel.rows, mainId = null;
+  const masterId = rel.master_id || (a.discogs_master_id > 0 ? a.discogs_master_id : null);
+  if (masterId) {
+    const m = masterInfo && masterInfo.main_release ? masterInfo : await masterOf(db, masterId, opts);
+    if (m && m.main_release && m.main_release !== rel.release_id) {
+      const main = await releaseOf(db, m.main_release, m, opts);
+      if (main) { rows = mergeCredits(rel.rows, main.rows); mainId = main.release_id; }
+    }
+  }
+  saveDiscogsCredits(db, a.id, rows, `${releaseId}:${VERSION}`);
   // Genres and year from Discogs when MusicBrainz has none.
   if (rel.info.genres.length) {
     db.prepare("UPDATE albums SET genres = ? WHERE id = ? AND genres_manual = 0 AND (genres IS NULL OR genres = '[]')").run(JSON.stringify(rel.info.genres), a.id);
   }
   const year = parseInt(rel.info.first_release_date, 10);
   if (year) db.prepare('UPDATE albums SET year = COALESCE(year, ?) WHERE id = ?').run(year, a.id);
-  return { release_id: rel.release_id, url: rel.url };
+  return { release_id: rel.release_id, url: rel.url, main_release_id: mainId };
 }
 
 // Everything the album and Now Playing pages show from Discogs: the release,
@@ -204,7 +239,7 @@ async function albumDiscogs(db, albumId, opts = {}) {
   }
   let info = null;
   if (release) {
-    const c = db.prepare('SELECT data FROM discogs_cache WHERE key = ?').get(`release:${release.release_id}:v${VERSION}`);
+    const c = db.prepare('SELECT data FROM discogs_cache WHERE key = ?').get(`release:${release.release_id}:v${RELEASE_V}`);
     info = c && c.data ? JSON.parse(c.data).info || null : null;
     const a = db.prepare('SELECT discogs_master_id AS m FROM albums WHERE id = ?').get(albumId);
     if (info && a && a.m) info = withMaster(info, cacheGet(db, 'master:' + a.m));
@@ -297,4 +332,4 @@ function filedRelease(db, albumId) {
   return id ? { release_id: id, url: `https://www.discogs.com/release/${id}` } : null;
 }
 
-module.exports = { parseLink, lookupLink, identifyAlbum, markIdentified, forgetIdentification, identifiedRelease, albumDiscogs, releaseInfo, durationMs, discogsCredits, needsDiscogs, filedRelease, releaseCredits, readRole, splitRoles, VERSION };
+module.exports = { parseLink, lookupLink, identifyAlbum, markIdentified, forgetIdentification, identifiedRelease, albumDiscogs, releaseInfo, durationMs, discogsCredits, needsDiscogs, filedRelease, releaseCredits, mergeCredits, readRole, splitRoles, VERSION };
