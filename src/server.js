@@ -4,6 +4,7 @@ const path = require('path');
 const express = require('express');
 const { listListens, listenMonths, listGenres, listAlbums, albumDetail, countPending, acceptListens, rejectListens } = require('./db');
 const { albumInfo } = require('./mbinfo');
+const { otherAlbumCounts, infoPeople } = require('./people');
 const { libraryStats } = require('./stats');
 
 const PAGES = path.join(__dirname, '..', 'public');
@@ -107,7 +108,9 @@ function createServer(ctx) {
     const a = ctx.db.prepare('SELECT * FROM albums WHERE id = ?').get(Number(req.params.id));
     if (!a) return res.status(404).json({ error: 'no such album' });
     try {
-      res.json({ info: await albumInfo(ctx.db, { id: a.id, artist: a.artist, title: a.title, mbid: a.musicbrainz_release_group_id }) });
+      const info = await albumInfo(ctx.db, { id: a.id, artist: a.artist, title: a.title, mbid: a.musicbrainz_release_group_id });
+      // people: for each credited MusicBrainz artist, how many other diary albums they're on.
+      res.json({ info, people: otherAlbumCounts(ctx.db, infoPeople(info), { excludeAlbumId: a.id }) });
     } catch (e) { res.status(502).json({ error: `MusicBrainz lookup failed: ${e.message}` }); }
   });
 
@@ -202,7 +205,7 @@ function createServer(ctx) {
     try {
       const a = np.album_id ? ctx.db.prepare('SELECT * FROM albums WHERE id = ?').get(np.album_id) : null;
       const info = await albumInfo(ctx.db, a ? { id: a.id, artist: a.artist, title: a.title, mbid: a.musicbrainz_release_group_id } : { artist: np.album_artist, title: np.album });
-      res.json({ info });
+      res.json({ info, people: otherAlbumCounts(ctx.db, infoPeople(info), { excludeAlbumId: a ? a.id : null }) });
     } catch (e) { res.status(502).json({ error: `MusicBrainz lookup failed: ${e.message}` }); }
   });
 

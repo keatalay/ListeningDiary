@@ -21,7 +21,7 @@ document.addEventListener('DOMContentLoaded', () => {
 const { el } = LD;
 const $ = id => document.getElementById(id);
 let zone = new URLSearchParams(location.search).get('zone');
-let fetchedAt = Date.now(), current = null, infoFor = null, info = null;
+let fetchedAt = Date.now(), current = null, infoFor = null, info = null, people = {};
 
 function render(list) {
   fetchedAt = Date.now();
@@ -94,14 +94,14 @@ async function loadInfo(p) {
   try {
     const r = await LD.api('/api/now-playing/info?zone=' + encodeURIComponent(p.zone_id));
     if (infoFor !== key) return;
-    info = r.info;
+    info = r.info; people = r.people || {};
     if (!p.image_key && info) render(LD.status.now_playing); else renderInfo();
   } catch (e) {
     if (infoFor === key) $('mb').replaceChildren(el('h2', {}, 'About This Album'), el('p', { class: 'muted' }, 'Couldn’t reach MusicBrainz right now. ', el('button', { class: 'linkbtn', onclick: () => { infoFor = null; loadInfo(current); } }, 'Try again')));
   }
 }
 function renderInfo() {
-  $('mb').replaceChildren(el('h2', {}, 'About This Album'), LD.renderMbInfo(info, { track: current && current.track }));
+  $('mb').replaceChildren(el('h2', {}, 'About This Album'), LD.renderMbInfo(info, { track: current && current.track, people }));
 }
 
 LD.on('status', s => render(s.now_playing || []));

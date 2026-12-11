@@ -198,17 +198,32 @@
       }),
     ]));
 
+    // opts.people: { mbid: other diary albums they're on }. Those names link
+    // to the person's page, with a count of the other albums.
+    const people = opts.people || {};
+    const who = c => {
+      const n = c.id && people[c.id];
+      if (!n) return el('span', { class: 'who' }, c.name);
+      return el('span', { class: 'who' }, el('a', { class: 'person-link', href: '/person/' + c.id, title: `${c.name} is on ${LD.plural(n, 'other album')} in your diary` }, c.name),
+        el('span', { class: 'also' }, '+' + n));
+    };
+    const creditItem = c => el('li', {}, who(c), c.roles.length ? el('span', { class: 'muted' }, c.roles.join(', ')) : null);
     const creditBlock = (title, list) => list.length ? el('section', { class: 'credits' }, el('h3', {}, title),
-      el('ul', {}, ...list.map(c => el('li', {}, el('span', { class: 'who' }, c.name), el('span', { class: 'muted' }, c.roles.join(', ')))))) : null;
+      el('ul', {}, ...list.map(creditItem))) : null;
     const byKind = (list, kind) => list.filter(c => c.kind === kind);
     if (current && current.credits.length) {
       out.push(el('section', { class: 'credits this-track' }, el('h3', {}, 'On this track'),
-        el('ul', {}, ...current.credits.map(c => el('li', {}, el('span', { class: 'who' }, c.name), el('span', { class: 'muted' }, c.roles.join(', ')))))));
+        el('ul', {}, ...current.credits.map(creditItem))));
     }
+    // The album's own artists lead the personnel when they're on other albums
+    // you've heard and aren't credited by instrument already.
+    const performers = byKind(info.credits, 'performer');
+    const leaders = (info.artists || []).filter(a => people[a.id] && !performers.some(c => c.id === a.id))
+      .map(a => ({ ...a, kind: 'performer', roles: ['album artist'] }));
     out.push(el('div', { class: 'mb-cols' },
       el('section', {}, el('h3', {}, 'Tracks'), tracklist),
       el('div', {},
-        creditBlock('Personnel', byKind(info.credits, 'performer')),
+        creditBlock('Personnel', [...leaders, ...performers]),
         creditBlock('Production', byKind(info.credits, 'production')),
         creditBlock('Writing', byKind(info.credits, 'writing')),
         info.credits.length ? null : el('p', { class: 'muted' }, 'MusicBrainz has no credits for this release yet.'))));

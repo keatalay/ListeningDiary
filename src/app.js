@@ -28,6 +28,13 @@ function startApp({ dataDir, port, roonCore, roonDisabled = false, advertise = p
       // Look albums up on MusicBrainz in the background (PREFETCH=0 turns it off).
       const prefetch = process.env.PREFETCH === '0' ? null : require('./prefetch').startPrefetcher({ db, tracker, log });
       ctx.prefetch = prefetch;
+      // File credits for albums already looked up (e.g. after updating), so
+      // people link across albums without waiting for any lookups.
+      const bf = setTimeout(() => {
+        try { const n = require('./mbinfo').backfillCredits(db); if (n) log(`[credits] filed credits for ${n} albums`); }
+        catch (e) { log('[credits] backfill failed', e.message); }
+      }, 1000);
+      if (bf.unref) bf.unref();
       if (advertise) {
         try { ad = require('./discovery').advertise({ port, version: require('../package.json').version, log }); }
         catch (e) { log('[discovery] could not announce', e.message); }

@@ -4,8 +4,12 @@
 // Results are cached in the mb_cache table (misses for a week, finds for good).
 const { mbGet } = require('./musicbrainz');
 const { matchKey } = require('./db');
+const { saveCredits } = require('./people');
 
 const MISS_TTL_MS = 7 * 24 * 3600 * 1000;
+// Bumped when summaries gain fields that older cached ones lack. v2: credits
+// carry MusicBrainz artist ids, so people can be linked across albums.
+const INFO_VERSION = 2;
 const inflight = new Map();
 
 // "Abbey Road (Remastered 2009)" -> "Abbey Road"
@@ -34,6 +38,7 @@ function pickRelease(releases) {
   return rs[0] || null;
 }
 
+const VARIOUS = '89ad4ac3-39f7-470e-963a-56509c546377'; // MusicBrainz "Various Artists"
 const ROLE_TYPES = new Set(['instrument', 'vocal', 'performer', 'performing orchestra', 'conductor', 'chorus master', 'concertmaster']);
 
 // A relationship to an artist as a credit line: "guitar", "producer", "lead vocals"...
@@ -47,16 +52,19 @@ function role(rel) {
 
 function artistRels(relations) {
   return (relations || []).filter(r => r['target-type'] === 'artist' && r.artist).map(r => ({
-    name: r['target-credit'] || r.artist.name, role: role(r), kind: ROLE_TYPES.has(r.type) ? 'performer' : 'production',
+    id: r.artist.id || null, name: r['target-credit'] || r.artist.name, artist_name: r.artist.name,
+    role: role(r), kind: ROLE_TYPES.has(r.type) ? 'performer' : 'production',
   }));
 }
 
-// Group credit lines by person: [{name, roles: [...], kind}]
+// Group credit lines by person (their MusicBrainz id, else the name):
+// [{id, name, artist_name, roles: [...], kind}]
+const personKey = c => (c.id || 'name:' + c.name) + '\u0001' + c.kind;
 function mergeCredits(list) {
   const by = new Map();
   for (const c of list) {
-    const k = c.name + '\u0001' + c.kind;
-    if (!by.has(k)) by.set(k, { name: c.name, kind: c.kind, roles: [] });
+    const k = personKey(c);
+    if (!by.has(k)) by.set(k, { id: c.id || null, name: c.name, artist_name: c.artist_name || c.name, kind: c.kind, roles: [] });
     const e = by.get(k);
     if (!e.roles.includes(c.role)) e.roles.push(c.role);
   }
@@ -70,7 +78,7 @@ function summarizeRelease(rg, rel) {
       const rec = t.recording || {};
       const works = (rec.relations || []).filter(r => r['target-type'] === 'work' && r.work);
       const writers = works.flatMap(w => (w.work.relations || []).filter(r => r['target-type'] === 'artist' && r.artist)
-        .map(r => ({ name: r.artist.name, role: r.type, kind: 'writing' })));
+        .map(r => ({ id: r.artist.id || null, name: r.artist.name, artist_name: r.artist.name, role: r.type, kind: 'writing' })));
       return {
         number: t.number || String(t.position), title: t.title, length_ms: t.length || rec.length || null,
         artist: creditName(t['artist-credit']) || null,
@@ -83,21 +91,26 @@ function summarizeRelease(rg, rel) {
   const perTrack = new Map();
   for (const m of media) for (const t of m.tracks) for (const c of t.credits) {
     for (const r of c.roles) {
-      const k = c.name + '\u0001' + c.kind + '\u0001' + r;
-      perTrack.set(k, (perTrack.get(k) || 0) + 1);
+      const k = personKey(c) + '\u0001' + r;
+      if (!perTrack.has(k)) perTrack.set(k, { c, r, n: 0 });
+      perTrack.get(k).n++;
     }
   }
   const trackCount = media.reduce((a, m) => a + m.tracks.length, 0);
   const credits = mergeCredits([
     ...artistRels(rel.relations),
-    ...[...perTrack].map(([k, n]) => { const [name, kind, r] = k.split('\u0001'); return { name, kind, role: n < trackCount && trackCount > 1 ? `${r} (${n} track${n === 1 ? '' : 's'})` : r }; }),
+    ...[...perTrack.values()].map(({ c, r, n }) => ({ ...c, role: n < trackCount && trackCount > 1 ? `${r} (${n} track${n === 1 ? '' : 's'})` : r })),
   ]);
   const genres = [...(rg.genres || []), ...(rel.genres || [])].sort((a, b) => (b.count || 0) - (a.count || 0)).map(g => g.name);
+  const ac = rg['artist-credit'] || rel['artist-credit'] || [];
   return {
+    v: INFO_VERSION,
     release_group_id: rg.id,
     release_id: rel.id,
     title: rg.title || rel.title,
-    artist: creditName(rg['artist-credit'] || rel['artist-credit']) || null,
+    artist: creditName(ac) || null,
+    // The album's own artists (leaders), with ids, for linking like credits.
+    artists: ac.filter(c => c.artist && c.artist.id && c.artist.id !== VARIOUS).map(c => ({ id: c.artist.id, name: c.name || c.artist.name, artist_name: c.artist.name })),
     type: [rg['primary-type'], ...(rg['secondary-types'] || [])].filter(Boolean).join(' + ') || null,
     first_release_date: rg['first-release-date'] || rel.date || null,
     release_date: rel.date || null,
@@ -133,21 +146,30 @@ function saveGenres(db, albumId, info) {
 
 // Cached lookup. album: {artist, title, mbid?, id?}. Remembers the release
 // group on the album row (when id is given) so later lookups go straight to it.
+// A summary cached by an older version is still served, but looked up again
+// first (opts.cacheOnly treats it as missing, so the prefetcher refreshes it);
+// if MusicBrainz can't be reached the old one stands in, unless opts.strict.
 async function albumInfo(db, album, opts = {}) {
   const key = album.mbid ? 'rg:' + album.mbid : 'q:' + matchKey(album.artist, cleanTitle(album.title));
   const row = db.prepare('SELECT data, fetched_at FROM mb_cache WHERE key = ?').get(key);
-  if (row && (row.data || Date.now() - Date.parse(row.fetched_at) < MISS_TTL_MS)) {
-    const info = row.data ? JSON.parse(row.data) : null;
-    if (album.id) saveGenres(db, album.id, info);
-    return info;
+  const cached = row && row.data ? JSON.parse(row.data) : null;
+  const old = cached && (cached.v || 1) < INFO_VERSION ? cached : null;
+  if (row && !old && (cached || Date.now() - Date.parse(row.fetched_at) < MISS_TTL_MS)) {
+    if (album.id) { saveGenres(db, album.id, cached); saveCredits(db, album.id, cached); }
+    return cached;
   }
+  if (old && album.id) saveGenres(db, album.id, old);
   if (opts.cacheOnly) return undefined;
   if (inflight.has(key)) return inflight.get(key);
   const p = (async () => {
-    const info = await fetchInfo(album, opts);
+    let info;
+    try { info = await fetchInfo(album, opts); }
+    catch (e) { if (old && !opts.strict) return old; throw e; }
+    // Gone from MusicBrainz since? Keep what we had rather than forget it.
+    if (!info && old) info = { ...old, v: INFO_VERSION };
     db.prepare(`INSERT INTO mb_cache (key, data) VALUES (?, ?)
       ON CONFLICT(key) DO UPDATE SET data = excluded.data, fetched_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')`).run(key, info ? JSON.stringify(info) : null);
-    if (album.id) saveGenres(db, album.id, info);
+    if (album.id) { saveGenres(db, album.id, info); saveCredits(db, album.id, info); }
     if (info && album.id) {
       db.prepare('UPDATE albums SET musicbrainz_release_group_id = COALESCE(musicbrainz_release_group_id, ?), year = COALESCE(year, ?) WHERE id = ?')
         .run(info.release_group_id, info.first_release_date ? parseInt(info.first_release_date, 10) || null : null, album.id);
@@ -158,4 +180,16 @@ async function albumInfo(db, album, opts = {}) {
   return p;
 }
 
-module.exports = { albumInfo, summarizeRelease, pickRelease, cleanTitle, findReleaseGroup };
+// Save credits for every album whose cached lookup hasn't been filed yet.
+// Synchronous and local only: albums not looked up yet are left to the prefetcher.
+function backfillCredits(db) {
+  let n = 0;
+  for (const a of db.prepare('SELECT id, artist, title, musicbrainz_release_group_id AS mbid FROM albums WHERE credits_from IS NULL').all()) {
+    const key = a.mbid ? 'rg:' + a.mbid : 'q:' + matchKey(a.artist, cleanTitle(a.title));
+    const row = db.prepare('SELECT data FROM mb_cache WHERE key = ?').get(key);
+    if (row && row.data && saveCredits(db, a.id, JSON.parse(row.data))) n++;
+  }
+  return n;
+}
+
+module.exports = { INFO_VERSION, backfillCredits, albumInfo, summarizeRelease, pickRelease, cleanTitle, findReleaseGroup };
