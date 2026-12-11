@@ -156,10 +156,39 @@ function render() {
   const counts = new Map(monthsData.map(m => [m.month, m.count]));
   root.replaceChildren(...[...months].map(([mk, m]) => el('section', { class: 'month', id: 'm-' + mk, 'data-month': mk },
     el('h2', {}, monthName.format(m.date), el('span', { class: 'muted' }, LD.plural(counts.get(mk) || m.n, 'listen'))),
-    ...[...m.days.values()].map(day => el('section', { class: 'day' },
-      el('h3', {}, dayName.format(day.date)),
-      el('ul', { class: 'listens' }, ...[...day.albums.values()].map(row)))))));
+    ...[...m.days.values()].map(day => daySection(day, mk)))));
   highlightTimeline();
+}
+
+// Days fold: clicking a day's heading hides its albums (Option-click folds or
+// opens every day in that month). Remembered until the window closes.
+const collapsed = new Set(JSON.parse(sessionStorage.getItem('collapsedDays') || '[]'));
+const saveCollapsed = () => sessionStorage.setItem('collapsedDays', JSON.stringify([...collapsed]));
+function setFolded(sec, folded) {
+  if (folded) collapsed.add(sec.dataset.day); else collapsed.delete(sec.dataset.day);
+  sec.classList.toggle('collapsed', folded);
+  sec.querySelector('.day-toggle').setAttribute('aria-expanded', String(!folded));
+}
+function daySection(day, mk) {
+  const dk = day.date.toDateString();
+  const albums = [...day.albums.values()];
+  const listens = albums.reduce((a, l) => a + l.repeats.length, 0);
+  const folded = collapsed.has(dk);
+  const sec = el('section', { class: 'day' + (folded ? ' collapsed' : ''), 'data-day': dk },
+    el('h3', {}, el('button', { class: 'day-toggle', type: 'button', 'aria-expanded': String(!folded),
+      title: 'Click to fold or unfold this day (Option-click: the whole month)',
+      onclick: e => {
+        const fold = !sec.classList.contains('collapsed');
+        const secs = e.altKey ? [...sec.closest('.month').querySelectorAll('.day')] : [sec];
+        for (const s of secs) setFolded(s, fold);
+        saveCollapsed();
+        highlightTimeline();
+      } },
+      el('span', { class: 'chev', 'aria-hidden': 'true' }),
+      dayName.format(day.date),
+      el('span', { class: 'day-count' }, LD.plural(listens, 'listen')))),
+    el('ul', { class: 'listens' }, ...albums.map(row)));
+  return sec;
 }
 
 function row(l) {

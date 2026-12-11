@@ -65,6 +65,22 @@
     const m = Math.round((sec || 0) / 60);
     return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
   };
+  // Date range presets shared by Stats and Export: { from, to } as local
+  // 'YYYY-MM-DD' days, inclusive; '' means open-ended. null for 'custom'.
+  LD.DATE_PRESETS = [['all', 'All time'], ['this-year', 'This year'], ['last-year', 'Last year'], ['last-12-months', 'Last 12 months'], ['last-30-days', 'Last 30 days'], ['custom', 'Custom…']];
+  LD.ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  LD.dateRange = function (preset, now = new Date()) {
+    const y = now.getFullYear(), today = LD.ymd(now);
+    const back = (days) => { const d = new Date(now); d.setDate(d.getDate() - days); return LD.ymd(d); };
+    switch (preset) {
+      case 'all': return { from: '', to: '' };
+      case 'this-year': return { from: y + '-01-01', to: today };
+      case 'last-year': return { from: (y - 1) + '-01-01', to: (y - 1) + '-12-31' };
+      case 'last-12-months': { const d = new Date(now); d.setFullYear(y - 1); d.setDate(d.getDate() + 1); return { from: LD.ymd(d), to: today }; }
+      case 'last-30-days': return { from: back(29), to: today };
+      default: return null;
+    }
+  };
   LD.plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
   // Artwork at a given size: Roon art is resized by the Core; Cover Art
@@ -116,7 +132,7 @@
   }
 
   // ---- Header -----------------------------------------------------------------
-  const PAGES = [['/', 'Diary'], ['/albums', 'Albums'], ['/review', 'Heard in Roon'], ['/add', 'Add a Listen']];
+  const PAGES = [['/', 'Diary'], ['/albums', 'Albums'], ['/stats', 'Stats'], ['/review', 'Heard in Roon'], ['/add', 'Add a Listen']];
   function renderHeader() {
     const top = document.getElementById('top');
     if (!top) return;

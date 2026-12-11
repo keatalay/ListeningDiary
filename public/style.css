@@ -88,6 +88,15 @@ textarea { min-height: 72px; resize: vertical; }
 .month > h2 { display: flex; justify-content: space-between; align-items: baseline; font-size: 1.05rem; text-transform: none; letter-spacing: -0.01em; color: var(--fg); margin: 34px 0 2px; }
 .month > h2 .muted { font-size: 0.82rem; font-weight: 500; }
 .day > h3 { margin: 18px 0 2px; }
+.day-toggle { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; border-radius: 4px; }
+.day-toggle:hover { color: var(--fg); }
+.day-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.day-toggle .chev { width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); margin: 0 2px; transition: transform .15s; }
+.day.collapsed .day-toggle .chev { transform: translateX(-1px) rotate(-45deg); }
+.day-toggle .day-count { display: none; text-transform: none; letter-spacing: 0; font-weight: 500; opacity: .75; }
+.day.collapsed .day-toggle .day-count { display: inline; }
+.day.collapsed > .listens { display: none; }
+.day.collapsed > h3 { margin-bottom: 0; }
 .loadmore { display: flex; justify-content: center; padding: 18px 0; }
 #sentinel { height: 1px; }
 .timeline { position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 84px); overflow-y: auto; padding: 20px 0; font-size: 0.85rem; scrollbar-width: thin; }
@@ -285,3 +294,60 @@ main.pair label { font-weight: 600; margin-top: 10px; }
 .album-genres .genre-tag { margin: 0 6px 0 0; font-size: 0.85rem; text-decoration: none; }
 .brand { display: inline-flex; align-items: center; gap: 7px; }
 .brand .mark { width: 20px; height: 20px; fill: var(--accent); }
+
+/* ---- Stats ---- */
+.stats-head { margin: 22px 0 4px; }
+.stats-filters { flex-wrap: wrap; align-items: center; }
+.stats-filters select { max-width: 220px; }
+.stats-filters .custom-range { display: inline-flex; align-items: center; gap: 6px; }
+.stats-filters input[type=date] { width: auto; padding: 7px 10px; }
+.stats-filters .export-link { margin-left: auto; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 20px 0 0; }
+.tile { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; display: flex; flex-direction: column; }
+.tile b { font-size: 1.9rem; letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.tile span { font-size: 0.85rem; font-weight: 600; margin-top: 2px; }
+.tile .sub { font-weight: 400; color: var(--muted); font-size: 0.8rem; margin-top: 0; }
+.chart-card { padding: 4px 18px 16px; margin-top: 16px; min-width: 0; }
+.chart-card h2 { margin-top: 14px; }
+.stats .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.stats .two > .chart-card { margin-top: 16px; }
+@media (max-width: 760px) { .stats .two { grid-template-columns: minmax(0, 1fr); gap: 0; } .stats-filters .export-link { margin-left: 0; } }
+.note { font-size: 0.8rem; margin: 10px 0 0; }
+
+/* Column charts: one accent hue, thin rounded bars on a recessive grid */
+.cols .plot { position: relative; height: 180px; margin-left: 34px; border-bottom: 1px solid var(--line); }
+.cols.short .plot { height: 120px; }
+.cols .gridline { position: absolute; left: 0; right: 0; border-top: 1px dashed var(--line); }
+.cols .gridline span { position: absolute; right: calc(100% + 6px); top: -0.6em; font-size: 0.72rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.cols .bars { position: absolute; inset: 0; display: flex; gap: 2px; }
+.cols .col { flex: 1; min-width: 0; display: flex; align-items: flex-end; justify-content: center; border-radius: 4px 4px 0 0; outline: none; }
+.cols .col i { display: block; width: 100%; max-width: 36px; background: var(--accent); border-radius: 4px 4px 0 0; }
+.cols.dense .col i { border-radius: 2px 2px 0 0; }
+.cols .col:hover, .cols .col:focus-visible { background: var(--hover); }
+.cols .col.clickable { cursor: pointer; }
+.cols .ticks { display: flex; gap: 2px; margin-left: 34px; margin-top: 5px; }
+.cols .ticks .tick2 { display: block; color: var(--fg); font-weight: 600; }
+.cols .ticks > span { flex: 1; min-width: 0; font-size: 0.72rem; color: var(--muted); white-space: nowrap; overflow: visible; text-align: left; }
+
+/* Horizontal bars */
+.hbars li { display: grid; grid-template-columns: minmax(80px, 34%) minmax(0, 1fr) max-content; grid-template-rows: auto auto; column-gap: 10px; align-items: center; padding: 6px 8px; margin: 0 -8px; border-radius: 6px; }
+.hbars li.clickable { cursor: pointer; }
+.hbars li.clickable:hover, .hbars li:focus-visible { background: var(--hover); outline: none; }
+.hbars li.active { background: var(--accent-soft); }
+.hbars .hb-label { font-size: 0.9rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hbars .hb-track { height: 10px; }
+.hbars .hb-track i { display: block; height: 100%; background: var(--accent); border-radius: 0 4px 4px 0; }
+.hbars .hb-value, .top-albums .hb-value { font-size: 0.85rem; font-variant-numeric: tabular-nums; text-align: right; }
+.hbars .hb-sub { grid-column: 1; font-size: 0.75rem; }
+.hbars li.none { display: block; }
+
+.top-albums li { display: flex; align-items: center; gap: 10px; padding: 5px 0; }
+.top-albums .rank { width: 1.4em; text-align: right; font-size: 0.85rem; font-variant-numeric: tabular-nums; flex: none; }
+.top-albums a.ta { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; color: inherit; text-decoration: none; }
+.top-albums a.ta:hover .title { color: var(--accent); }
+.top-albums .cover, .top-albums .noart { width: 40px; height: 40px; border-radius: 4px; }
+.top-albums .info { display: flex; flex-direction: column; font-size: 0.9rem; line-height: 1.3; }
+.top-albums .info span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.tip { position: fixed; z-index: 50; pointer-events: none; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 0.82rem; box-shadow: 0 8px 24px rgba(0,0,0,.25); white-space: nowrap; }
+.tip .tip-title { font-weight: 600; }
