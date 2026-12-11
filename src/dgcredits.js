@@ -5,7 +5,7 @@
 // album's 'discogs' credits (src/people.js) and the lookups cached in
 // discogs_cache (migration 007).
 const dg = require('./discogs');
-const { saveDiscogsCredits, discogsOnlyCredits } = require('./people');
+const { saveDiscogsCredits, discogsOnlyCredits, replaceCredits } = require('./people');
 
 const VERSION = 2; // bump to re-file credits after changing how releases are read (2: album info)
 const MISS_TTL_MS = 7 * 24 * 3600 * 1000;
@@ -112,6 +112,25 @@ async function cached(db, key, fetchFn) {
   return v;
 }
 
+const masterOf = (db, master, opts) => cached(db, 'master:' + master, async () => {
+  const body = await dg.request(`/masters/${Number(master)}`, opts);
+  return body ? { main_release: body.main_release || null, year: body.year || null } : null;
+});
+const releaseOf = (db, releaseId, masterInfo, opts) => cached(db, `release:${releaseId}:v${VERSION}`, async () => {
+  const body = await dg.request(`/releases/${Number(releaseId)}`, opts);
+  return body ? { release_id: body.id, master_id: body.master_id || null, url: body.uri || `https://www.discogs.com/release/${body.id}`,
+    rows: releaseCredits(body), info: releaseInfo(body, masterInfo) } : null;
+});
+
+// The album's first release year is its master's, when the release was read without it.
+const withMaster = (info, master) => (info && master && master.year ? { ...info, first_release_date: String(master.year) } : info);
+
+// The release the user identified the album as, if they did.
+function identifiedRelease(db, albumId) {
+  const a = db.prepare('SELECT discogs_identified, discogs_release_id FROM albums WHERE id = ?').get(albumId);
+  return a && a.discogs_identified && a.discogs_release_id ? a.discogs_release_id : null;
+}
+
 // The pressing chosen on the album's latest listen, if any.
 function chosenRelease(db, albumId) {
   const r = db.prepare(`SELECT discogs_release_id FROM listens WHERE album_id = ? AND discogs_release_id IS NOT NULL
@@ -126,7 +145,7 @@ function needsDiscogs(db, albumId) {
   const a = db.prepare('SELECT discogs_credits_from AS f FROM albums WHERE id = ?').get(albumId);
   if (!a) return false;
   if (!a.f) return true;
-  const chosen = chosenRelease(db, albumId);
+  const chosen = identifiedRelease(db, albumId) || chosenRelease(db, albumId);
   if (chosen && a.f !== `${chosen}:${VERSION}`) return true;
   return a.f !== 'none' && !a.f.endsWith(':' + VERSION);
 }
@@ -136,7 +155,9 @@ function needsDiscogs(db, albumId) {
 async function discogsCredits(db, albumId, opts = {}) {
   const a = db.prepare('SELECT * FROM albums WHERE id = ?').get(albumId);
   if (!a) return null;
-  let releaseId = chosenRelease(db, a.id), masterInfo = null;
+  // A release the user identified the album as comes first.
+  let releaseId = a.discogs_identified && a.discogs_release_id ? a.discogs_release_id : chosenRelease(db, a.id), masterInfo = null;
+  if (a.discogs_identified && a.discogs_master_id) masterInfo = await masterOf(db, a.discogs_master_id, opts);
   if (!releaseId) {
     let master = a.discogs_master_id;
     if (master == null) {
@@ -145,10 +166,7 @@ async function discogsCredits(db, albumId, opts = {}) {
       db.prepare('UPDATE albums SET discogs_master_id = ? WHERE id = ?').run(master, a.id);
     }
     if (master) {
-      masterInfo = await cached(db, 'master:' + master, async () => {
-        const body = await dg.request(`/masters/${Number(master)}`, opts);
-        return body ? { main_release: body.main_release || null, year: body.year || null } : null;
-      });
+      masterInfo = await masterOf(db, master, opts);
       releaseId = masterInfo && masterInfo.main_release;
     }
     // No master on Discogs: perhaps a single release.
@@ -163,10 +181,7 @@ async function discogsCredits(db, albumId, opts = {}) {
     }
   }
   if (!releaseId) { saveDiscogsCredits(db, a.id, [], 'none'); return null; }
-  const rel = await cached(db, `release:${releaseId}:v${VERSION}`, async () => {
-    const body = await dg.request(`/releases/${Number(releaseId)}`, opts);
-    return body ? { release_id: body.id, url: body.uri || `https://www.discogs.com/release/${body.id}`, rows: releaseCredits(body), info: releaseInfo(body, masterInfo) } : null;
-  });
+  const rel = await releaseOf(db, releaseId, masterInfo, opts);
   if (!rel) { saveDiscogsCredits(db, a.id, [], 'none'); return null; }
   saveDiscogsCredits(db, a.id, rel.rows, `${releaseId}:${VERSION}`);
   // Genres and year from Discogs when MusicBrainz has none.
@@ -191,8 +206,88 @@ async function albumDiscogs(db, albumId, opts = {}) {
   if (release) {
     const c = db.prepare('SELECT data FROM discogs_cache WHERE key = ?').get(`release:${release.release_id}:v${VERSION}`);
     info = c && c.data ? JSON.parse(c.data).info || null : null;
+    const a = db.prepare('SELECT discogs_master_id AS m FROM albums WHERE id = ?').get(albumId);
+    if (info && a && a.m) info = withMaster(info, cacheGet(db, 'master:' + a.m));
   }
-  return { configured: !!dg.appCredentials(), release, credits: release ? discogsOnlyCredits(db, albumId) : [], info, error };
+  const identified = !!identifiedRelease(db, albumId);
+  return { configured: !!dg.appCredentials(), identified, release, credits: release ? discogsOnlyCredits(db, albumId) : [], info, error };
+}
+
+// ---- Identify manually via Discogs -------------------------------------------
+// A Discogs link as { type: 'release' | 'master', id }, or null. Takes the
+// links Discogs' pages use ("https://www.discogs.com/release/1234567-Artist-Title",
+// "/fr/master/59587", "/sell/release/1234567", the older
+// "/Artist-Title/release/1234567"), API links, "[r1234567]"/"[m59587]" and a bare
+// release number.
+function parseLink(s) {
+  s = String(s || '').trim();
+  let m = /^\[?([rm])(\d+)\]?$/i.exec(s);
+  if (m) return { type: m[1].toLowerCase() === 'm' ? 'master' : 'release', id: Number(m[2]) };
+  if (/^\d+$/.test(s)) return { type: 'release', id: Number(s) };
+  if (!/(^|\/\/|\.)discogs\.com\b/i.test(s)) return null;
+  m = /\/(release|master)s?\/(\d+)/i.exec(s);
+  return m ? { type: m[1].toLowerCase(), id: Number(m[2]) } : null;
+}
+
+// What a pasted link points at, for showing before it's used:
+// { release_id, master_id, title, artist, year, cover_url, summary, url, link_type }.
+async function lookupLink(db, link, opts = {}) {
+  const l = typeof link === 'string' ? parseLink(link) : link;
+  if (!l || !l.id) throw Object.assign(new Error('That isn’t a link to a Discogs release or master release.'), { status: 400 });
+  let masterInfo = null, releaseId = l.id;
+  if (l.type === 'master') {
+    masterInfo = await masterOf(db, l.id, opts);
+    if (!masterInfo) throw Object.assign(new Error('Discogs has no master release with that number.'), { status: 404 });
+    releaseId = masterInfo.main_release;
+  }
+  let rel = releaseId ? await releaseOf(db, releaseId, masterInfo, opts) : null;
+  if (!rel) throw Object.assign(new Error('Discogs has no release with that number.'), { status: 404 });
+  const masterId = l.type === 'master' ? l.id : rel.master_id || null;
+  // The album's first year comes from its master release.
+  if (!masterInfo && masterId) { masterInfo = await masterOf(db, masterId, opts).catch(() => null); rel = { ...rel, info: withMaster(rel.info, masterInfo) }; }
+  const i = rel.info;
+  return {
+    link_type: l.type, release_id: rel.release_id, master_id: masterId,
+    title: i.title, artist: i.artist, year: parseInt(i.first_release_date, 10) || null, cover_url: i.cover_url,
+    summary: [i.type, i.labels.map(x => [x.name, x.catalog_number].filter(Boolean).join(' ')).join(', '), i.country, i.release_date].filter(Boolean).join(' · '),
+    genres: i.genres, url: l.type === 'master' ? `https://www.discogs.com/master/${l.id}` : rel.url,
+  };
+}
+
+// Identify an album as the Discogs release (or master's main release) a link
+// points at. That release then stands in for automatic matching: its info,
+// tracks, cover, personnel, genres and year, and MusicBrainz is left out.
+async function identifyAlbum(db, albumId, link, opts = {}) {
+  const a = db.prepare('SELECT * FROM albums WHERE id = ?').get(albumId);
+  if (!a) throw Object.assign(new Error('no such album'), { status: 404 });
+  const hit = await lookupLink(db, link, opts);
+  markIdentified(db, a.id, hit);
+  await discogsCredits(db, a.id, opts);
+  return hit;
+}
+
+// Record (synchronously) that an album is the release lookupLink found.
+function markIdentified(db, albumId, hit) {
+  db.transaction(() => {
+    db.prepare(`UPDATE albums SET discogs_identified = 1, discogs_release_id = ?, discogs_master_id = ?,
+      discogs_credits_from = NULL, year = COALESCE(?, year) WHERE id = ?`).run(hit.release_id, hit.master_id || 0, hit.year || null, albumId);
+    // MusicBrainz's lookup (possibly of the wrong album) no longer counts.
+    replaceCredits(db, albumId, 'musicbrainz', [], { column: 'credits_from', from: 'discogs-identified' });
+    // Roon's artwork stays; any other cover came from a lookup and gives way.
+    if (hit.cover_url) db.prepare("UPDATE albums SET artwork_url = ? WHERE id = ? AND (artwork_url IS NULL OR artwork_url NOT LIKE '/art/%')").run(hit.cover_url, albumId);
+    db.prepare('UPDATE albums SET genres = ? WHERE id = ? AND genres_manual = 0').run(hit.genres && hit.genres.length ? JSON.stringify(hit.genres) : null, albumId);
+  })();
+}
+
+// Back to automatic matching (MusicBrainz first, then Discogs by name).
+function forgetIdentification(db, albumId) {
+  db.transaction(() => {
+    db.prepare(`UPDATE albums SET discogs_identified = 0, discogs_release_id = NULL, discogs_master_id = NULL,
+      discogs_credits_from = NULL, credits_from = NULL WHERE id = ?`).run(albumId);
+    db.prepare("UPDATE albums SET genres = NULL WHERE id = ? AND genres_manual = 0").run(albumId);
+    db.prepare("DELETE FROM album_credits WHERE album_id = ? AND source = 'discogs'").run(albumId);
+    db.prepare('DELETE FROM people WHERE id NOT IN (SELECT person_id FROM album_credits)').run();
+  })();
 }
 
 // The source of an album's filed Discogs credits, from the cache only.
@@ -202,4 +297,4 @@ function filedRelease(db, albumId) {
   return id ? { release_id: id, url: `https://www.discogs.com/release/${id}` } : null;
 }
 
-module.exports = { albumDiscogs, releaseInfo, durationMs, discogsCredits, needsDiscogs, filedRelease, releaseCredits, readRole, splitRoles, VERSION };
+module.exports = { parseLink, lookupLink, identifyAlbum, markIdentified, forgetIdentification, identifiedRelease, albumDiscogs, releaseInfo, durationMs, discogsCredits, needsDiscogs, filedRelease, releaseCredits, readRole, splitRoles, VERSION };

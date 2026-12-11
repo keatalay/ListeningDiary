@@ -24,7 +24,16 @@
         <ul id="results" class="results" role="listbox" hidden></ul>
       </div>
       <p class="meta" id="searchNote"></p>
-      <button type="button" class="linkbtn" id="manualToggle">Can't find it? Type the album in yourself</button>
+      <p class="alt-ways"><span id="dgWay" hidden>Can't find it? <button type="button" class="linkbtn" id="identifyToggle">Identify manually via Discogs</button>, or </span><button type="button" class="linkbtn" id="manualToggle">Can't find it? Type the album in yourself</button></p>
+    </div>
+    <div id="identifyBox" class="identify-form hidden">
+      <h3>Identify manually via Discogs</h3>
+      <div class="identify-row">
+        <input id="dgLink" type="url" placeholder="Paste a Discogs release or master link" aria-label="Discogs link" autocomplete="off">
+        <button type="button" class="btn small" id="dgLookup">Look Up</button>
+        <button type="button" class="linkbtn" id="dgCancel">Cancel</button>
+      </div>
+      <p class="msg" id="dgMsg" role="status">e.g. https://www.discogs.com/release/1234567 or /master/59587. Fermata takes the album's details from that record.</p>
     </div>
     <div id="manualBox" class="hidden">
       <div class="row">
@@ -155,7 +164,8 @@ function choose(r) {
   chosen = r;
   showResults(false);
   setupPressing(r);
-  $('chosen').innerHTML = `${artImg(r.artwork_url)}<div><div><strong>${esc(r.title)}</strong></div><div class="meta">${esc(r.artist)}${r.year ? ' · ' + r.year : ''}</div></div><button type="button" class="linkbtn" id="change">Change</button>`;
+  const via = r.identified ? ` · <a class="credit" href="${esc(r.identified.url)}" target="_blank" rel="noopener">Identified via Discogs</a>` : '';
+  $('chosen').innerHTML = `${artImg(r.artwork_url)}<div><div><strong>${esc(r.title)}</strong></div><div class="meta">${esc(r.artist)}${r.year ? ' · ' + r.year : ''}${via}</div></div><button type="button" class="linkbtn" id="change">Change</button>`;
   $('chosen').classList.remove('hidden'); $('searchBox').classList.add('hidden');
   $('change').onclick = () => { chosen = null; setupPressing(null); $('chosen').classList.add('hidden'); $('searchBox').classList.remove('hidden'); $('q').focus(); validate(); };
   validate();
@@ -166,7 +176,15 @@ async function setupPressing(r) {
   const my = ++pressingFor;
   picker = null; pressing = null;
   $('pressingBox').hidden = true;
+  $('pressing').replaceChildren();
   if (!r || !(window.LD && (await LD.discogs()).configured)) return;
+  if (r.identified && r.identified.link_type === 'release') {
+    // A pasted release link is the pressing itself.
+    pressing = { discogs_release_id: r.identified.release_id, summary: r.identified.summary };
+    $('pressing').replaceChildren(Object.assign(document.createElement('p'), { className: 'meta', textContent: (r.identified.summary || 'Release ' + r.identified.release_id) + ' (from your link)' }));
+    $('pressingBox').hidden = !LD.pressingFormats.has($('format').value);
+    return;
+  }
   let master = r.discogs_master_id || null;
   if (!master && r.id) { try { master = (await api('/api/discogs/album/' + r.id)).master_id; } catch { /* no match */ } }
   if (my !== pressingFor) return;
@@ -180,11 +198,40 @@ async function setupPressing(r) {
   $('pressingBox').hidden = !LD.pressingFormats.has($('format').value);
 }
 $('format').addEventListener('change', () => {
+  if (chosen && chosen.identified && chosen.identified.link_type === 'release') { $('pressingBox').hidden = !LD.pressingFormats.has($('format').value); return; }
   if (!picker) return;
   $('pressingBox').hidden = !LD.pressingFormats.has($('format').value);
   picker.setFormat($('format').value);
   pressing = null;
 });
+
+// ---- Identify manually via Discogs: paste a release or master link ----
+document.addEventListener('DOMContentLoaded', async () => {
+  if (!(await LD.discogs()).configured) return;
+  $('dgWay').hidden = false;
+  $('manualToggle').textContent = 'type the album in yourself';
+});
+const DG_HINT = $('dgMsg').textContent;
+function setIdentify(on) {
+  $('identifyBox').classList.toggle('hidden', !on); $('searchBox').classList.toggle('hidden', on);
+  $('dgMsg').className = 'msg'; $('dgMsg').textContent = DG_HINT;
+  if (on) { $('dgLink').value = ''; $('dgLink').focus(); }
+}
+$('identifyToggle').onclick = () => setIdentify(true);
+$('dgCancel').onclick = () => { setIdentify(false); $('q').focus(); };
+$('dgLink').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('dgLookup').click(); } });
+$('dgLookup').onclick = async () => {
+  const link = $('dgLink').value.trim();
+  if (!link) { $('dgLink').focus(); return; }
+  $('dgLookup').disabled = true; $('dgMsg').className = 'msg'; $('dgMsg').textContent = 'Looking it up on Discogs…';
+  try {
+    const hit = await api('/api/discogs/lookup?link=' + encodeURIComponent(link));
+    $('identifyBox').classList.add('hidden');
+    choose({ title: hit.title, artist: hit.artist, year: hit.year, artwork_url: hit.cover_url, discogs_master_id: hit.master_id,
+      discogs_release_id: hit.release_id, discogs_url: hit.url, identified: hit });
+  } catch (err) { $('dgMsg').className = 'msg err'; $('dgMsg').textContent = err.message; }
+  $('dgLookup').disabled = false;
+};
 
 function setManual(on) {
   manualMode = on; chosen = null; setupPressing(null);
@@ -204,6 +251,11 @@ $('backToSearch').onclick = () => setManual(false);
 function albumPayload() {
   if (manualMode) return { artist: $('mArtist').value.trim(), title: $('mTitle').value.trim(), year: $('mYear').value.trim() || null, genres: $('mGenre').value.trim() || null };
   if (!chosen) return null;
+  if (chosen.identified) {
+    const h = chosen.identified;
+    return { title: chosen.title, artist: chosen.artist, year: chosen.year, artwork_url: chosen.artwork_url,
+      discogs_identified: { release_id: h.release_id, master_id: h.master_id, genres: h.genres } };
+  }
   return chosen.id ? { id: chosen.id } : { title: chosen.title, artist: chosen.artist, year: chosen.year, musicbrainz_release_group_id: chosen.musicbrainz_release_group_id,
     discogs_master_id: chosen.discogs_master_id || null, artwork_url: chosen.artwork_url };
 }

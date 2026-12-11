@@ -449,3 +449,14 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   input[type=date], input[type=time] { -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; min-height: calc(1.45em + 20px); text-align: left; }
   input[type=date]::-webkit-date-and-time-value, input[type=time]::-webkit-date-and-time-value { text-align: left; margin: 0; }
 }
+
+/* Identify manually via Discogs (album page, Add a Listen) */
+.identify { margin-top: 14px; }
+.identify-form { margin-top: 18px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; }
+.identify-form h3 { margin: 0 0 10px; }
+.identify-row { display: flex; gap: 10px; align-items: center; }
+.identify-row input { flex: 1; min-width: 0; margin: 0; }
+.identify-form .msg { font-size: 0.9rem; color: var(--muted); }
+.identify-form .msg.err { color: var(--err); }
+@media (max-width: 700px) { .identify-row { flex-wrap: wrap; } .identify-row input { flex-basis: 100%; } }
+.alt-ways { margin: 8px 0 0; font-size: 0.9rem; color: var(--muted); }

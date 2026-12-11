@@ -257,7 +257,7 @@
       performers.length + production.length + writing.length ? null : el('p', { class: 'muted' }, fromDiscogs ? 'Discogs lists no credits for this release.' : 'MusicBrainz has no credits for this release yet.'));
     out.push(el('div', { class: 'mb-cols' }, el('section', {}, el('h3', {}, 'Tracks'), tracklist), credits));
     out.push(el('p', { class: 'source muted' },
-      fromDiscogs ? [opts.mbError ? 'Couldn’t reach MusicBrainz, so this is from Discogs.' : 'Not on MusicBrainz; this is from Discogs.', LD.discogsCredit(dgx.release.url)]
+      fromDiscogs ? [d.identified ? 'Identified manually via Discogs.' : opts.mbError ? 'Couldn’t reach MusicBrainz, so this is from Discogs.' : 'Not on MusicBrainz; this is from Discogs.', LD.discogsCredit(dgx.release.url)]
         : ['From ', el('a', { href: info.musicbrainz_url, target: '_blank', rel: 'noopener' }, 'MusicBrainz'), dgx ? ' and Discogs' : null, '.',
           dgx ? LD.discogsCredit(dgx.release.url) : null]));
     return el('div', { class: 'mb' }, ...out);
