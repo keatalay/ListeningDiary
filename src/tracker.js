@@ -87,9 +87,12 @@ class ListenTracker extends EventEmitter {
       if (!seen.has(id)) { this._accrue(st, now); st.playing = false; st.gone = true; }
     }
     const before = this._fingerprint();
+    this._seekJumped = false;
     for (const z of zones) this._updateZone(z, now);
     this.tick(now);
-    if (this._fingerprint() !== before) this.emit('change');
+    // Pages extrapolate the track position from the last update, so a skip
+    // within a track (not just a new track) needs to reach them too.
+    if (this._fingerprint() !== before || this._seekJumped) this.emit('change');
   }
 
   _fingerprint() {
@@ -138,6 +141,7 @@ class ListenTracker extends EventEmitter {
 
   _updateZone(zone, now) {
     const st = this._state(zone);
+    const wasPlaying = st.playing;
     this._accrue(st, now);
     const info = nowPlayingInfo(zone);
     const playing = zone.state === 'playing' && !!info;
@@ -152,12 +156,20 @@ class ListenTracker extends EventEmitter {
       if (!st.session) st.session = this._adoptSession(st, info) ||
         { identity: albumIdentity(info), album: info.album, image_key: info.image_key, started_at: now, tracks: [], repeat };
       st.track = { ...info, played: 0, started_at: now };
+      // A new track starts at its beginning unless Roon says otherwise; Roon
+      // often sends the new track before its first seek update, and the old
+      // track's position would otherwise carry over.
+      st.seek = info.seek != null ? info.seek : 0; st.seekAt = now;
     } else if (!info && st.track) {
       this._endTrack(st, now);
     }
     st.playing = playing;
     if (playing) st.lastPlayedAt = now;
-    if (st.track && info && info.seek != null) { st.seek = info.seek; st.seekAt = now; }
+    if (st.track && info && info.seek != null) {
+      const expected = st.seek == null ? null : st.seek + (wasPlaying && st.seekAt ? (now - st.seekAt) / 1000 : 0);
+      if (expected != null && Math.abs(info.seek - expected) > 3) this._seekJumped = true;
+      st.seek = info.seek; st.seekAt = now;
+    }
     if (st.session) this._queueEarly(st, now);
   }
 

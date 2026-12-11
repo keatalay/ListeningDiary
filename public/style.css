@@ -441,3 +441,11 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .np-card:hover { border-color: var(--line); background: var(--card); }
   .listens a.item:active { background: var(--hover); }
 }
+
+/* iOS Safari draws date and time fields its own way: a wide built-in minimum
+   width (the time box ran off the screen), centred text, and an empty time
+   box shorter than the rest. Make them behave like the other fields. */
+@supports (-webkit-touch-callout: none) {
+  input[type=date], input[type=time] { -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; min-height: calc(1.45em + 20px); text-align: left; }
+  input[type=date]::-webkit-date-and-time-value, input[type=time]::-webkit-date-and-time-value { text-align: left; margin: 0; }
+}
