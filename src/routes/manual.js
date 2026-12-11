@@ -124,6 +124,15 @@ function createRouter(deps = {}) {
     if (genres.length) {
       try { db.prepare('UPDATE albums SET genres = ?, genres_manual = 1 WHERE id = ?').run(JSON.stringify(genres), id); } catch { /* older schema */ }
     }
+    // Identified manually via Discogs: what /api/discogs/lookup found for the pasted link.
+    const ident = album.discogs_identified;
+    if (ident && parseInt(ident.release_id, 10) > 0) {
+      require('../dgcredits').markIdentified(db, id, {
+        release_id: parseInt(ident.release_id, 10), master_id: parseInt(ident.master_id, 10) || 0, year,
+        genres: Array.isArray(ident.genres) ? ident.genres.map(g => String(g).toLowerCase().slice(0, 60)).slice(0, 6) : [],
+      });
+      return id;
+    }
     const master = parseInt(album.discogs_master_id, 10);
     if (master > 0 && db.prepare) {
       try { db.prepare('UPDATE albums SET discogs_master_id = COALESCE(discogs_master_id, ?) WHERE id = ?').run(master, id); } catch { /* older schema */ }

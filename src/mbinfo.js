@@ -152,6 +152,8 @@ function saveGenres(db, albumId, info) {
 // first (opts.cacheOnly treats it as missing, so the prefetcher refreshes it);
 // if MusicBrainz can't be reached the old one stands in, unless opts.strict.
 async function albumInfo(db, album, opts = {}) {
+  // Identified manually via Discogs: MusicBrainz isn't asked about it.
+  if (album.id && identified(db, album.id)) return null;
   const key = album.mbid ? 'rg:' + album.mbid : 'q:' + matchKey(album.artist, cleanTitle(album.title));
   const row = db.prepare('SELECT data, fetched_at FROM mb_cache WHERE key = ?').get(key);
   const cached = row && row.data ? JSON.parse(row.data) : null;
@@ -182,11 +184,16 @@ async function albumInfo(db, album, opts = {}) {
   return p;
 }
 
+function identified(db, albumId) {
+  try { const a = db.prepare('SELECT discogs_identified FROM albums WHERE id = ?').get(albumId); return !!(a && a.discogs_identified); }
+  catch { return false; } // older schema
+}
+
 // Save credits for every album whose cached lookup hasn't been filed yet.
 // Synchronous and local only: albums not looked up yet are left to the prefetcher.
 function backfillCredits(db) {
   let n = 0;
-  for (const a of db.prepare('SELECT id, artist, title, musicbrainz_release_group_id AS mbid FROM albums WHERE credits_from IS NULL').all()) {
+  for (const a of db.prepare('SELECT id, artist, title, musicbrainz_release_group_id AS mbid FROM albums WHERE credits_from IS NULL AND discogs_identified = 0').all()) {
     const key = a.mbid ? 'rg:' + a.mbid : 'q:' + matchKey(a.artist, cleanTitle(a.title));
     const row = db.prepare('SELECT data FROM mb_cache WHERE key = ?').get(key);
     if (row && row.data && saveCredits(db, a.id, JSON.parse(row.data))) n++;

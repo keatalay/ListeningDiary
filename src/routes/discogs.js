@@ -30,7 +30,10 @@ router.get('/api/discogs/album/:id', async (req, res) => {
       db(req).prepare('UPDATE albums SET discogs_master_id = ? WHERE id = ?').run(master, a.id);
     } catch (e) { return fail(res, e); }
   }
-  res.json({ master_id: master || null, url: master ? `https://www.discogs.com/master/${master}` : null });
+  // Identified manually as a release with no master: link to that release.
+  const release = a.discogs_identified ? a.discogs_release_id : null;
+  res.json({ master_id: master || null, release_id: release,
+    url: master ? `https://www.discogs.com/master/${master}` : release ? `https://www.discogs.com/release/${release}` : null });
 });
 
 router.get('/api/discogs/masters/:id/versions', async (req, res) => {
@@ -47,6 +50,31 @@ router.get('/api/discogs/releases/:id', async (req, res) => {
     if (!r) return res.status(404).json({ error: 'no such release' });
     res.json(r);
   } catch (e) { fail(res, e); }
+});
+
+// ---- Identify manually via Discogs ----------------------------------------------
+// A pasted Discogs release or master link, for when Fermata can't find an
+// album (or found the wrong one). See src/dgcredits.js identifyAlbum.
+const dgc = require('../dgcredits');
+const failLink = (res, e) => (e.status === 400 || e.status === 404 ? res.status(e.status).json({ error: e.message }) : fail(res, e));
+
+// What a link points at, shown before it's used (Add a Listen).
+router.get('/api/discogs/lookup', async (req, res) => {
+  try { res.json(await dgc.lookupLink(db(req), String(req.query.link || ''))); } catch (e) { failLink(res, e); }
+});
+router.post('/api/albums/:id/identify', async (req, res) => {
+  const id = Number(req.params.id);
+  if (!db(req).prepare('SELECT 1 FROM albums WHERE id = ?').get(id)) return res.status(404).json({ error: 'no such album' });
+  try {
+    await dgc.identifyAlbum(db(req), id, String((req.body && req.body.link) || ''));
+    res.json(await dgc.albumDiscogs(db(req), id));
+  } catch (e) { failLink(res, e); }
+});
+router.delete('/api/albums/:id/identify', (req, res) => {
+  const id = Number(req.params.id);
+  if (!db(req).prepare('SELECT 1 FROM albums WHERE id = ?').get(id)) return res.status(404).json({ error: 'no such album' });
+  dgc.forgetIdentification(db(req), id);
+  res.json({ ok: true });
 });
 
 // ---- account ------------------------------------------------------------------
