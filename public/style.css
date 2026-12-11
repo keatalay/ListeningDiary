@@ -88,6 +88,15 @@ textarea { min-height: 72px; resize: vertical; }
 .month > h2 { display: flex; justify-content: space-between; align-items: baseline; font-size: 1.05rem; text-transform: none; letter-spacing: -0.01em; color: var(--fg); margin: 34px 0 2px; }
 .month > h2 .muted { font-size: 0.82rem; font-weight: 500; }
 .day > h3 { margin: 18px 0 2px; }
+.day-toggle { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; border-radius: 4px; }
+.day-toggle:hover { color: var(--fg); }
+.day-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.day-toggle .chev { width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: translateY(-2px) rotate(45deg); margin: 0 2px; transition: transform .15s; }
+.day.collapsed .day-toggle .chev { transform: translateX(-1px) rotate(-45deg); }
+.day-toggle .day-count { display: none; text-transform: none; letter-spacing: 0; font-weight: 500; opacity: .75; }
+.day.collapsed .day-toggle .day-count { display: inline; }
+.day.collapsed > .listens { display: none; }
+.day.collapsed > h3 { margin-bottom: 0; }
 .loadmore { display: flex; justify-content: center; padding: 18px 0; }
 #sentinel { height: 1px; }
 .timeline { position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 84px); overflow-y: auto; padding: 20px 0; font-size: 0.85rem; scrollbar-width: thin; }
