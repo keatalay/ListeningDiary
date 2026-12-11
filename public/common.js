@@ -132,17 +132,34 @@
   }
 
   // ---- Header -----------------------------------------------------------------
-  const PAGES = [['/', 'Diary'], ['/albums', 'Albums'], ['/stats', 'Stats'], ['/review', 'Heard in Roon'], ['/add', 'Add a Listen']];
+  // [href, label, short label for the phone tab bar, icon path (24px, stroked)]
+  const PAGES = [
+    ['/', 'Diary', 'Diary', 'M5 4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5zM5 19.5A1.5 1.5 0 0 0 6.5 21H19M9 7.5h6'],
+    ['/albums', 'Albums', 'Albums', 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'],
+    ['/stats', 'Stats', 'Stats', 'M5 20v-8M12 20V5M19 20v-5'],
+    ['/review', 'Heard in Roon', 'In Roon', 'M3 13h5l1.5 3h5l1.5-3h5M5.5 5h13L21 13v6H3v-6z'],
+    ['/add', 'Add a Listen', 'Add', 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM12 8v8M8 12h8'],
+  ];
+  function navIcon(d) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('class', 'nav-icon'); svg.setAttribute('aria-hidden', 'true');
+    const p = document.createElementNS(ns, 'path'); p.setAttribute('d', d);
+    svg.append(p);
+    return svg;
+  }
   function renderHeader() {
     const top = document.getElementById('top');
     if (!top) return;
     const here = location.pathname.replace(/\/$/, '') || '/';
-    const section = here.startsWith('/album/') || here.startsWith('/listen/') ? '/albums' : here;
+    const section = /^\/(album|listen|person)\//.test(here) ? '/albums' : here === '/export' ? '/stats' : here;
     top.className = 'top';
     top.replaceChildren(el('div', { class: 'bar' },
       el('a', { class: 'brand', href: '/' }, LD.fermataMark(), 'Fermata'),
-      el('nav', {}, ...PAGES.map(([href, label]) => el('a', { href, 'aria-current': section === href ? 'page' : null },
-        label, href === '/review' ? el('span', { class: 'count', id: 'nav-count', hidden: true }) : null))),
+      // On a phone the nav becomes a tab bar along the bottom of the screen (style.css).
+      el('nav', { 'aria-label': 'Main' }, ...PAGES.map(([href, label, short, icon]) => el('a', { href, 'aria-current': section === href ? 'page' : null },
+        navIcon(icon), el('span', { class: 'nav-label' }, label), el('span', { class: 'nav-short', 'aria-hidden': 'true' }, short),
+        href === '/review' ? el('span', { class: 'count', id: 'nav-count', hidden: true }) : null))),
       el('a', { class: 'np-pill', id: 'np-pill', href: '/now-playing', hidden: true })));
   }
   function updateHeader(s) {
