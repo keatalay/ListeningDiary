@@ -3,7 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { openDb, upsertAlbum, insertListen } = require('../src/db');
 const { saveCredits, saveDiscogsCredits, discogsOnlyCredits, otherAlbumCounts, personDetail } = require('../src/people');
-const { releaseCredits, readRole, splitRoles, discogsCredits, needsDiscogs, releaseInfo, albumDiscogs } = require('../src/dgcredits');
+const { releaseCredits, mergeCredits, readRole, splitRoles, discogsCredits, needsDiscogs, releaseInfo, albumDiscogs } = require('../src/dgcredits');
 const { albumInfo } = require('../src/mbinfo');
 // Shaped like Discogs' GET /releases/:id (hand-made; the API is unreachable from CI).
 const release = require('./fixtures/discogs-release-speak-no-evil.json');
@@ -97,12 +97,40 @@ test('looks up the main release of the album on Discogs, or the pressing picked 
     assert.ok(discogsOnlyCredits(db, id).length >= 8);
     await discogsCredits(db, id, { fetchImpl });
     assert.equal(urls.length, 2, 'served from the cache');
-    // Picking a pressing on a listen switches to that pressing's credits.
+    // Picking a pressing on a listen files that pressing's credits, with the
+    // master's main release filling in what the pressing doesn't list.
     listen(db, id, { listened_at: '2026-12-05', discogs_release_id: 7654321 });
     assert.equal(needsDiscogs(db, id), true);
-    await discogsCredits(db, id, { fetchImpl });
-    assert.deepEqual(discogsOnlyCredits(db, id).filter(c => c.kind === 'performer').map(c => c.name), ['Ron Carter']);
+    const p = await discogsCredits(db, id, { fetchImpl });
+    assert.equal(p.release_id, 7654321);
+    assert.equal(p.main_release_id, 1234567);
+    assert.equal(needsDiscogs(db, id), false);
+    const credits = discogsOnlyCredits(db, id);
+    assert.deepEqual(credits.filter(c => c.kind === 'performer').map(c => c.name).sort(),
+      ['Elvin Jones', 'Freddie Hubbard', 'Herbie Hancock', 'Ron Carter', 'Wayne Shorter']);
+    assert.ok(credits.some(c => c.name === 'Rudy Van Gelder' && c.kind === 'production'), 'recording credits carry over');
+    assert.ok(!credits.some(c => c.roles.includes('lacquer cut by')), 'the main release’s lacquer cut isn’t this pressing’s');
   } finally { delete process.env.DISCOGS_KEY; delete process.env.DISCOGS_SECRET; }
+});
+
+test('a pressing keeps its own credits when merged with the main release', () => {
+  const pressing = [
+    { discogs_id: 1, name: 'Ron Carter', kind: 'performer', roles: ['bass (acoustic)'] },
+    { discogs_id: 2, name: 'Kevin Gray', kind: 'production', roles: ['remastered by', 'lacquer cut by'] },
+  ];
+  const main = [
+    { discogs_id: 1, name: 'Ron Carter', kind: 'performer', roles: ['bass'] },
+    { discogs_id: 3, name: 'Rudy Van Gelder', kind: 'production', roles: ['recorded by', 'mastered by'] },
+    { discogs_id: 4, name: 'Someone', kind: 'production', roles: ['lacquer cut by'] },
+    { discogs_id: 5, name: 'Wayne Shorter', kind: 'artist', roles: [] },
+  ];
+  const rows = mergeCredits(pressing, main);
+  assert.deepEqual(rows.find(r => r.discogs_id === 1).roles, ['bass (acoustic)', 'bass']);
+  assert.deepEqual(rows.find(r => r.discogs_id === 2).roles, ['remastered by', 'lacquer cut by'], 'the pressing’s own roles stay');
+  assert.deepEqual(rows.find(r => r.discogs_id === 3).roles, ['recorded by']);
+  assert.ok(!rows.some(r => r.discogs_id === 4));
+  assert.ok(rows.some(r => r.discogs_id === 5 && r.kind === 'artist'));
+  assert.deepEqual(pressing[0].roles, ['bass (acoustic)'], 'inputs untouched');
 });
 
 test('a Discogs release reads as an album summary', () => {
