@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Export · Fermata</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script src="/common.js" defer></script>
+<style>
+  .filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 12px; }
+  .filters label { margin-top: 14px; }
+  .custom { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  @media (max-width: 640px) { .filters { grid-template-columns: 1fr 1fr; } }
+  #summary { margin: 18px 0 0; font-weight: 600; }
+  .export-block { padding: 18px 20px; margin-top: 14px; }
+  .export-block h2 { margin: 0 0 4px; }
+  .export-block p { margin: 0 0 14px; font-size: 0.92rem; }
+  .export-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .grid-opts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 12px; margin-bottom: 6px; }
+  .grid-opts label { margin-top: 0; }
+  .checks { display: flex; gap: 20px; flex-wrap: wrap; margin: 12px 0 16px; }
+  .checks label { display: flex; gap: 8px; align-items: center; margin: 0; font-weight: 500; }
+  .checks input { width: auto; margin: 0; accent-color: var(--accent); }
+  .preview { border: 1px solid var(--line); border-radius: 8px; background: #161617; padding: 0; overflow: hidden; margin-bottom: 14px; }
+  .preview canvas { display: block; width: 100%; height: auto; }
+  #gridStatus { font-size: 0.88rem; }
+  .btn.disabled { opacity: 0.5; pointer-events: none; }
+</style>
+</head>
+<body>
+<header id="top"></header>
+<main>
+  <h1 style="margin-top:22px">Export</h1>
+  <p class="lede muted">Download your listens for a period of time, or make a picture of every album you heard.</p>
+
+  <div class="filters">
+    <div><label for="preset">Period</label>
+      <select id="preset">
+        <option value="this-month">This month</option>
+        <option value="last-month">Last month</option>
+        <option value="last-30-days">Last 30 days</option>
+        <option value="this-year">This year</option>
+        <option value="last-year">Last year</option>
+        <option value="last-12-months">Last 12 months</option>
+        <option value="all">All time</option>
+        <option value="custom">Custom…</option>
+      </select></div>
+    <div><label for="format">Format</label><select id="format"><option value="">All formats</option></select></div>
+    <div><label for="genre">Genre</label><select id="genre"><option value="">All genres</option></select></div>
+    <div><label for="source">Source</label>
+      <select id="source"><option value="">All sources</option><option value="roon">Heard in Roon</option><option value="manual">Added by hand</option></select></div>
+  </div>
+  <div class="custom" id="custom" hidden>
+    <div><label for="from">From</label><input type="date" id="from"></div>
+    <div><label for="to">To</label><input type="date" id="to"></div>
+  </div>
+  <p id="summary" aria-live="polite"></p>
+
+  <section class="card export-block">
+    <h2>Listening data</h2>
+    <p class="muted">One row per listen with date, time, artist, album, format, genres, notes and, for Roon, the zone and time played. CSV opens in Numbers, Excel or Google Sheets. JSON has everything, including the tracks Roon heard, and makes a good backup.</p>
+    <div class="export-actions">
+      <a class="btn" id="csv" href="#">Download CSV</a>
+      <a class="btn secondary" id="json" href="#">Download JSON</a>
+    </div>
+  </section>
+
+  <section class="card export-block">
+    <h2>Cover grid</h2>
+    <p class="muted">Every album heard in the period, once each, as a PNG.</p>
+    <div class="grid-opts">
+      <div><label for="order">Order</label>
+        <select id="order"><option value="first">First heard</option><option value="plays">Most played</option><option value="artist">Artist</option></select></div>
+      <div><label for="cols">Columns</label><select id="cols"><option value="auto">Automatic</option></select></div>
+      <div><label for="tile">Cover size</label>
+        <select id="tile"><option value="150">Small (150 px)</option><option value="300" selected>Medium (300 px)</option><option value="500">Large (500 px)</option></select></div>
+    </div>
+    <div class="checks">
+      <label><input type="checkbox" id="caption" checked> Title and dates</label>
+      <label><input type="checkbox" id="names"> Album names</label>
+      <label><input type="checkbox" id="counts"> Listen counts</label>
+    </div>
+    <div class="preview" id="previewWrap" hidden><canvas id="canvas" aria-label="Cover grid preview"></canvas></div>
+    <div class="export-actions">
+      <button class="btn" id="png" disabled>Download PNG</button>
+      <span class="muted" id="gridStatus"></span>
+    </div>
+  </section>
+</main>
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+const { el } = LD;
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+
+// Same presets as the Stats page (LD.dateRange there); this page adds months.
+function range(preset) {
+  const now = new Date(), y = now.getFullYear(), m = now.getMonth();
+  switch (preset) {
+    case 'this-month': return { from: ymd(new Date(y, m, 1)), to: ymd(now) };
+    case 'last-month': return { from: ymd(new Date(y, m - 1, 1)), to: ymd(new Date(y, m, 0)) };
+    case 'all': return { from: '', to: '' };
+    case 'custom': return { from: $('from').value, to: $('to').value };
+  }
+  if (LD.dateRange) return LD.dateRange(preset);
+  switch (preset) {
+    case 'this-year': return { from: `${y}-01-01`, to: ymd(now) };
+    case 'last-year': return { from: `${y - 1}-01-01`, to: `${y - 1}-12-31` };
+    case 'last-12-months': return { from: ymd(new Date(y - 1, m, now.getDate() + 1)), to: ymd(now) };
+    case 'last-30-days': return { from: ymd(new Date(y, m, now.getDate() - 29)), to: ymd(now) };
+  }
+  return { from: '', to: '' };
+}
+
+for (let n = 2; n <= 15; n++) $('cols').append(el('option', { value: n }, String(n)));
+for (const [k, v] of Object.entries(LD.FORMAT_LABEL)) $('format').append(el('option', { value: k }, v));
+try { for (const g of await LD.api('/api/genres')) $('genre').append(el('option', { value: g.genre }, LD.genreLabel(g.genre))); } catch { /* offline */ }
+
+// Filters from the URL (the Stats page links here with its own), else the last used.
+const qs = new URLSearchParams(location.search);
+const saved = JSON.parse(localStorage.getItem('ld.export') || '{}');
+if (qs.has('from') || qs.has('to')) {
+  const f = qs.get('from') || '', t = qs.get('to') || '';
+  const match = [...$('preset').options].map(o => o.value).find(p => p !== 'custom' && (r => r.from === f && r.to === t)(range(p)));
+  $('preset').value = match || 'custom';
+  $('from').value = f; $('to').value = t;
+} else if (saved.preset) {
+  $('preset').value = saved.preset; $('from').value = saved.from || ''; $('to').value = saved.to || '';
+}
+for (const k of ['format', 'genre', 'source']) {
+  const v = qs.has(k) ? qs.get(k) : (qs.has('from') || qs.has('to') ? '' : saved[k] || '');
+  if (v && ![...$(k).options].some(o => o.value === v)) $(k).append(el('option', { value: v }, k === 'genre' ? LD.genreLabel(v) : v));
+  $(k).value = v;
+}
+for (const k of ['order', 'cols', 'tile']) if (saved[k]) $(k).value = saved[k];
+for (const k of ['caption', 'names', 'counts']) if (k in saved) $(k).checked = !!saved[k];
+
+function filters() {
+  const r = range($('preset').value);
+  return { from: r.from || '', to: r.to || '', format: $('format').value, genre: $('genre').value, source: $('source').value };
+}
+function query(extra = {}) {
+  const p = new URLSearchParams();
+  for (const [k, v] of Object.entries({ ...filters(), ...extra })) if (v) p.set(k, v);
+  return p.toString();
+}
+function save() {
+  const f = filters();
+  localStorage.setItem('ld.export', JSON.stringify({ preset: $('preset').value, from: $('from').value || f.from, to: $('to').value || f.to,
+    format: f.format, genre: f.genre, source: f.source, order: $('order').value, cols: $('cols').value, tile: $('tile').value,
+    caption: $('caption').checked, names: $('names').checked, counts: $('counts').checked }));
+}
+
+const fmtDate = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
+const fmtMonth = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'long' });
+function periodLabel() {
+  const { from, to } = filters();
+  const d = s => LD.parseWhen(s).date;
+  if (!from && !to) return 'All time';
+  if (from && to) {
+    const a = d(from), b = d(to);
+    const lastDay = new Date(b.getFullYear(), b.getMonth() + 1, 0).getDate();
+    if (a.getDate() === 1 && from.slice(0, 7) === to.slice(0, 7) && (b.getDate() === lastDay || to === ymd(new Date()))) return fmtMonth.format(a);
+    if (from.endsWith('-01-01') && (to.endsWith('-12-31') || to === ymd(new Date())) && from.slice(0, 4) === to.slice(0, 4)) return from.slice(0, 4);
+    return fmtDate.formatRange ? fmtDate.formatRange(a, b) : `${fmtDate.format(a)} – ${fmtDate.format(b)}`;
+  }
+  return from ? `Since ${fmtDate.format(d(from))}` : `Until ${fmtDate.format(d(to))}`;
+}
+
+let data = { albums: [], listens: 0 }, gen = 0;
+async function refresh() {
+  $('custom').hidden = $('preset').value !== 'custom';
+  if ($('preset').value !== 'custom') { const r = range($('preset').value); $('from').value = r.from; $('to').value = r.to; }
+  save();
+  $('csv').href = '/api/export/listens.csv?' + query();
+  $('json').href = '/api/export/listens.json?' + query();
+  const g = ++gen;
+  const d = await LD.api('/api/export/summary?' + query({ order: $('order').value }));
+  if (g !== gen) return;
+  data = d;
+  const empty = !d.albums.length;
+  $('summary').textContent = empty ? `No listens in ${periodLabel() === 'All time' ? 'the diary yet' : 'this period'}.`
+    : `${periodLabel()}: ${LD.plural(d.listens, 'listen')} of ${LD.plural(d.albums.length, 'album')}.`;
+  for (const a of [$('csv'), $('json')]) a.classList.toggle('disabled', empty);
+  draw();
+}
+
+// ---- Cover grid ---------------------------------------------------------------
+const images = new Map(); // `${id}@${size}` -> Promise<HTMLImageElement|null>
+function cover(id, size) {
+  const key = id + '@' + size;
+  if (!images.has(key)) images.set(key, queue(() => new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = `/api/export/cover/${id}?size=${size}`;
+  })));
+  return images.get(key);
+}
+// At most six covers loading at once.
+let active = 0; const waiting = [];
+function queue(fn) {
+  return new Promise(resolve => {
+    const run = () => { active++; fn().then(v => { active--; resolve(v); if (waiting.length) waiting.shift()(); }); };
+    active < 6 ? run() : waiting.push(run);
+  });
+}
+
+function layout(n) {
+  const want = $('cols').value === 'auto' ? Math.max(1, Math.ceil(Math.sqrt(n))) : Number($('cols').value);
+  const cols = Math.max(1, Math.min(want, n || 1));
+  // Browsers cap canvas size; keep the picture under 12000 px a side.
+  const rows = Math.ceil(n / cols);
+  const tile = Math.max(40, Math.min(Number($('tile').value), Math.floor(12000 / cols), Math.floor(12000 / Math.max(rows, 1))));
+  return { cols, rows, tile };
+}
+
+function wrapText(ctx, text, maxWidth, maxLines) {
+  const words = String(text).split(/\s+/); const lines = []; let line = '';
+  for (const w of words) {
+    const t = line ? line + ' ' + w : w;
+    if (ctx.measureText(t).width <= maxWidth || !line) line = t; else { lines.push(line); line = w; }
+  }
+  if (line) lines.push(line);
+  if (lines.length > maxLines) { lines.length = maxLines; lines[maxLines - 1] += '…'; }
+  return lines.map(l => { while (ctx.measureText(l).width > maxWidth && l.length > 1) l = l.slice(0, -2) + '…'; return l; });
+}
+
+const FONT = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+async function draw() {
+  const g = gen;
+  const albums = data.albums;
+  $('previewWrap').hidden = !albums.length;
+  $('png').disabled = true;
+  if (!albums.length) { $('gridStatus').textContent = ''; return; }
+  const { cols, rows, tile } = layout(albums.length);
+  const width = cols * tile;
+  const cap = $('caption').checked ? Math.round(Math.max(56, Math.min(120, width * 0.07))) : 0;
+  const canvas = $('canvas'), ctx = canvas.getContext('2d');
+  canvas.width = width; canvas.height = rows * tile + cap;
+  ctx.fillStyle = '#161617'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  if (cap) {
+    const fs = Math.round(cap * 0.34);
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ececec'; ctx.font = `700 ${fs}px ${FONT}`;
+    const left = Math.round(cap * 0.32);
+    ctx.fillText(periodLabel(), left, cap / 2);
+    ctx.fillStyle = '#9a9aa0'; ctx.font = `500 ${Math.round(fs * 0.72)}px ${FONT}`;
+    const right = `${LD.plural(albums.length, 'album')} · ${LD.plural(data.listens, 'listen')} · Fermata`;
+    ctx.textAlign = 'right'; ctx.fillText(right, width - left, cap / 2); ctx.textAlign = 'left';
+  }
+
+  let done = 0;
+  $('gridStatus').textContent = `Loading covers… 0 of ${albums.length}`;
+  const size = tile <= 250 ? 250 : tile <= 500 ? 500 : 1200;
+  await Promise.all(albums.map(async (a, i) => {
+    const img = await cover(a.id, size);
+    if (g !== gen) return;
+    const x = (i % cols) * tile, y = cap + Math.floor(i / cols) * tile;
+    if (img) {
+      // Fill the square (crop, don't stretch, non-square covers).
+      const s = Math.min(img.naturalWidth, img.naturalHeight);
+      ctx.drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, x, y, tile, tile);
+    } else {
+      ctx.fillStyle = '#2c2c2f'; ctx.fillRect(x, y, tile, tile);
+      ctx.fillStyle = '#ececec'; ctx.font = `600 ${Math.round(tile * 0.085)}px ${FONT}`; ctx.textBaseline = 'top';
+      const pad = tile * 0.08; let ty = y + pad;
+      for (const l of wrapText(ctx, a.title, tile - pad * 2, 4)) { ctx.fillText(l, x + pad, ty); ty += tile * 0.105; }
+      ctx.fillStyle = '#9a9aa0'; ctx.font = `500 ${Math.round(tile * 0.075)}px ${FONT}`;
+      for (const l of wrapText(ctx, a.artist, tile - pad * 2, 2)) { ctx.fillText(l, x + pad, ty + tile * 0.02); ty += tile * 0.095; }
+    }
+    if ($('names').checked && img) {
+      const h = tile * 0.3;
+      const grad = ctx.createLinearGradient(0, y + tile - h, 0, y + tile);
+      grad.addColorStop(0, 'rgba(0,0,0,0)'); grad.addColorStop(1, 'rgba(0,0,0,0.85)');
+      ctx.fillStyle = grad; ctx.fillRect(x, y + tile - h, tile, h);
+      const pad = tile * 0.05; ctx.textBaseline = 'alphabetic';
+      ctx.fillStyle = '#fff'; ctx.font = `600 ${Math.round(tile * 0.06)}px ${FONT}`;
+      ctx.fillText(wrapText(ctx, a.title, tile - pad * 2, 1)[0], x + pad, y + tile - pad - tile * 0.07);
+      ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.font = `500 ${Math.round(tile * 0.052)}px ${FONT}`;
+      ctx.fillText(wrapText(ctx, a.artist, tile - pad * 2, 1)[0], x + pad, y + tile - pad);
+    }
+    if ($('counts').checked && a.plays > 1) {
+      const r = Math.round(tile * 0.09), cx = x + tile - r - tile * 0.04, cy = y + r + tile * 0.04;
+      ctx.fillStyle = 'rgba(0,0,0,0.7)'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.font = `700 ${Math.round(r * 0.95)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('×' + a.plays, cx, cy + 1); ctx.textAlign = 'left';
+    }
+    done++;
+    if (g === gen) $('gridStatus').textContent = done < albums.length ? `Loading covers… ${done} of ${albums.length}` : '';
+  }));
+  if (g !== gen) return;
+  const missing = (await Promise.all(albums.map(a => cover(a.id, size)))).filter(x => !x).length;
+  $('gridStatus').textContent = `${width} × ${canvas.height} px` + (missing ? ` · ${LD.plural(missing, 'album')} without a cover` : '');
+  $('png').disabled = false;
+}
+
+$('png').onclick = () => {
+  const { from, to, format, genre, source } = filters();
+  const today = ymd(new Date());
+  const name = `fermata-covers-${from || to ? `${from || 'start'}-to-${to || today}` : 'all-' + today}${[format, genre, source].filter(Boolean).map(s => '-' + s.replace(/[^a-z0-9]+/gi, '-').toLowerCase()).join('')}.png`;
+  $('canvas').toBlob(blob => {
+    const a = el('a', { href: URL.createObjectURL(blob), download: name });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }, 'image/png');
+};
+for (const a of [$('csv'), $('json')]) a.addEventListener('click', e => { if (a.classList.contains('disabled')) e.preventDefault(); });
+
+for (const id of ['preset', 'format', 'genre', 'source', 'from', 'to', 'order']) $(id).addEventListener('change', () => refresh().catch(showError));
+for (const id of ['cols', 'tile', 'caption', 'names', 'counts']) $(id).addEventListener('change', () => { save(); gen++; draw(); });
+function showError(e) { $('summary').textContent = 'Could not load: ' + e.message; }
+LD.on('changed', () => refresh().catch(showError));
+refresh().catch(showError);
+});
+</script>
+</body>
+</html>
