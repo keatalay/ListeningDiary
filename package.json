@@ -1,6 +1,6 @@
 {
   "name": "fermata",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "private": true,
   "description": "Fermata: a self-hosted listening diary that records albums played in Roon, plus manual listens",
   "main": "electron/main.js",
