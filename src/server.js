@@ -5,6 +5,7 @@ const express = require('express');
 const { listListens, listenMonths, listGenres, listAlbums, albumDetail, countPending, acceptListens, rejectListens } = require('./db');
 const { albumInfo } = require('./mbinfo');
 const { otherAlbumCounts, infoPeople } = require('./people');
+const { albumDiscogs } = require('./dgcredits');
 const { libraryStats } = require('./stats');
 
 const PAGES = path.join(__dirname, '..', 'public');
@@ -202,11 +203,16 @@ function createServer(ctx) {
     const np = (ctx.tracker ? ctx.tracker.current() : []).find(p => p.zone_id === req.query.zone) ||
       (req.query.album ? { album: String(req.query.album), album_artist: String(req.query.artist || '') } : null);
     if (!np) return res.status(404).json({ error: 'nothing playing there' });
-    try {
-      const a = np.album_id ? ctx.db.prepare('SELECT * FROM albums WHERE id = ?').get(np.album_id) : null;
-      const info = await albumInfo(ctx.db, a ? { id: a.id, artist: a.artist, title: a.title, mbid: a.musicbrainz_release_group_id } : { artist: np.album_artist, title: np.album });
-      res.json({ info, people: otherAlbumCounts(ctx.db, infoPeople(info), { excludeAlbumId: a ? a.id : null }) });
-    } catch (e) { res.status(502).json({ error: `MusicBrainz lookup failed: ${e.message}` }); }
+    const a = np.album_id ? ctx.db.prepare('SELECT * FROM albums WHERE id = ?').get(np.album_id) : null;
+    // Discogs too, for albums in the diary: extra personnel, or everything
+    // when MusicBrainz has no entry or can't be reached.
+    const discogs = a ? albumDiscogs(ctx.db, a.id).catch(() => null) : Promise.resolve(null);
+    let info, mbError = null;
+    try { info = await albumInfo(ctx.db, a ? { id: a.id, artist: a.artist, title: a.title, mbid: a.musicbrainz_release_group_id } : { artist: np.album_artist, title: np.album }); }
+    catch (e) { mbError = `MusicBrainz lookup failed: ${e.message}`; }
+    const dgx = await discogs;
+    if (mbError && !(dgx && dgx.info)) return res.status(502).json({ error: mbError });
+    res.json({ info: info || null, mb_error: mbError, discogs: dgx, people: otherAlbumCounts(ctx.db, infoPeople(info), { excludeAlbumId: a ? a.id : null }) });
   });
 
   // Album art proxied from the Roon Core.

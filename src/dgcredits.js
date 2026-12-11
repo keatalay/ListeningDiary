@@ -5,9 +5,9 @@
 // album's 'discogs' credits (src/people.js) and the lookups cached in
 // discogs_cache (migration 007).
 const dg = require('./discogs');
-const { saveDiscogsCredits } = require('./people');
+const { saveDiscogsCredits, discogsOnlyCredits } = require('./people');
 
-const VERSION = 1; // bump to re-file credits after changing how releases are read
+const VERSION = 2; // bump to re-file credits after changing how releases are read (2: album info)
 const MISS_TTL_MS = 7 * 24 * 3600 * 1000;
 const VARIOUS = 194; // Discogs' "Various"
 
@@ -53,6 +53,47 @@ function releaseCredits(r) {
   return [...by.values()];
 }
 
+// "7:42" -> 462000
+function durationMs(d) {
+  const parts = String(d || '').split(':').map(Number);
+  if (!d || parts.some(n => !Number.isFinite(n))) return null;
+  return parts.reduce((a, n) => a * 60 + n, 0) * 1000 || null;
+}
+const joinArtists = list => dg.cleanArtist((list || []).map((a, i, all) =>
+  dg.cleanArtist(a.anv || a.name) + (i < all.length - 1 ? (a.join && a.join !== ',' ? ` ${a.join} ` : a.join === ',' ? ', ' : ', ') : '')).join(''));
+
+// A Discogs release as an album summary in the same shape as MusicBrainz's
+// (src/mbinfo.js summarizeRelease), for albums MusicBrainz doesn't have.
+// Album-wide credits aren't in it: they're the album's filed Discogs credits.
+function releaseInfo(r, master) {
+  const tracks = [];
+  const flat = list => { for (const t of list || []) { if (t.type_ === 'index') flat(t.sub_tracks); else if (t.type_ !== 'heading') tracks.push(t); } };
+  flat(r.tracklist);
+  const fmt = (r.formats || []).map(f => [f.name, ...(f.descriptions || [])].join(', '));
+  const image = (r.images || []).find(i => i.type === 'primary') || (r.images || [])[0];
+  // Discogs writes unknown parts of a date as "00": "1966-12-00" -> "1966-12".
+  const day = d => d && d !== '0' ? String(d).replace(/(-00)+$/, '') : null;
+  return {
+    v: 2, source: 'discogs', release_id: r.id,
+    title: r.title, artist: joinArtists(r.artists) || null,
+    type: fmt[0] || null,
+    first_release_date: master && master.year ? String(master.year) : (day(r.released) || (r.year ? String(r.year) : null)),
+    release_date: day(r.released),
+    country: r.country || null,
+    labels: (r.labels || []).map(l => ({ name: dg.cleanArtist(l.name), catalog_number: l.catno && l.catno !== 'none' ? l.catno : null })),
+    genres: [...new Set([...(r.styles || []), ...(r.genres || [])].map(g => g.toLowerCase()))].slice(0, 6),
+    media: [{ position: 1, format: (r.formats || [])[0] ? r.formats[0].name : null, title: null, tracks: tracks.map(t => ({
+      number: t.position || '', title: t.title, length_ms: durationMs(t.duration),
+      artist: t.artists && t.artists.length ? joinArtists(t.artists) : null,
+      credits: (t.extraartists || []).filter(a => a.id).map(a => ({ key: 'discogs-' + a.id, name: dg.cleanArtist(a.anv || a.name),
+        kind: readRole(splitRoles(a.role)[0] || '').kind, roles: splitRoles(a.role).map(x => readRole(x).role) })),
+    })) }],
+    credits: [], artists: [],
+    cover_url: image ? image.uri || image.uri150 || null : null,
+    discogs_url: r.uri || `https://www.discogs.com/release/${r.id}`,
+  };
+}
+
 function cacheGet(db, key) {
   const row = db.prepare('SELECT data, fetched_at FROM discogs_cache WHERE key = ?').get(key);
   if (!row) return undefined;
@@ -95,7 +136,7 @@ function needsDiscogs(db, albumId) {
 async function discogsCredits(db, albumId, opts = {}) {
   const a = db.prepare('SELECT * FROM albums WHERE id = ?').get(albumId);
   if (!a) return null;
-  let releaseId = chosenRelease(db, a.id);
+  let releaseId = chosenRelease(db, a.id), masterInfo = null;
   if (!releaseId) {
     let master = a.discogs_master_id;
     if (master == null) {
@@ -104,21 +145,54 @@ async function discogsCredits(db, albumId, opts = {}) {
       db.prepare('UPDATE albums SET discogs_master_id = ? WHERE id = ?').run(master, a.id);
     }
     if (master) {
-      const m = await cached(db, 'master:' + master, async () => {
+      masterInfo = await cached(db, 'master:' + master, async () => {
         const body = await dg.request(`/masters/${Number(master)}`, opts);
-        return body ? { main_release: body.main_release || null } : null;
+        return body ? { main_release: body.main_release || null, year: body.year || null } : null;
       });
-      releaseId = m && m.main_release;
+      releaseId = masterInfo && masterInfo.main_release;
+    }
+    // No master on Discogs: perhaps a single release.
+    if (!releaseId) {
+      let single = a.discogs_release_id;
+      if (single == null) {
+        const hit = await dg.findRelease(a.artist, a.title, opts);
+        single = hit && hit.discogs_release_id ? hit.discogs_release_id : 0;
+        db.prepare('UPDATE albums SET discogs_release_id = ? WHERE id = ?').run(single, a.id);
+      }
+      releaseId = single || null;
     }
   }
   if (!releaseId) { saveDiscogsCredits(db, a.id, [], 'none'); return null; }
   const rel = await cached(db, `release:${releaseId}:v${VERSION}`, async () => {
     const body = await dg.request(`/releases/${Number(releaseId)}`, opts);
-    return body ? { release_id: body.id, url: body.uri || `https://www.discogs.com/release/${body.id}`, rows: releaseCredits(body) } : null;
+    return body ? { release_id: body.id, url: body.uri || `https://www.discogs.com/release/${body.id}`, rows: releaseCredits(body), info: releaseInfo(body, masterInfo) } : null;
   });
   if (!rel) { saveDiscogsCredits(db, a.id, [], 'none'); return null; }
   saveDiscogsCredits(db, a.id, rel.rows, `${releaseId}:${VERSION}`);
+  // Genres and year from Discogs when MusicBrainz has none.
+  if (rel.info.genres.length) {
+    db.prepare("UPDATE albums SET genres = ? WHERE id = ? AND genres_manual = 0 AND (genres IS NULL OR genres = '[]')").run(JSON.stringify(rel.info.genres), a.id);
+  }
+  const year = parseInt(rel.info.first_release_date, 10);
+  if (year) db.prepare('UPDATE albums SET year = COALESCE(year, ?) WHERE id = ?').run(year, a.id);
   return { release_id: rel.release_id, url: rel.url };
+}
+
+// Everything the album and Now Playing pages show from Discogs: the release,
+// the personnel MusicBrainz lacks, and the release as an album summary (used
+// when MusicBrainz has no entry). Looks the album up first if it needs it.
+async function albumDiscogs(db, albumId, opts = {}) {
+  let release = filedRelease(db, albumId), error = null;
+  if (needsDiscogs(db, albumId)) {
+    try { release = await discogsCredits(db, albumId, opts); }
+    catch (e) { error = e.message; }
+  }
+  let info = null;
+  if (release) {
+    const c = db.prepare('SELECT data FROM discogs_cache WHERE key = ?').get(`release:${release.release_id}:v${VERSION}`);
+    info = c && c.data ? JSON.parse(c.data).info || null : null;
+  }
+  return { configured: !!dg.appCredentials(), release, credits: release ? discogsOnlyCredits(db, albumId) : [], info, error };
 }
 
 // The source of an album's filed Discogs credits, from the cache only.
@@ -128,4 +202,4 @@ function filedRelease(db, albumId) {
   return id ? { release_id: id, url: `https://www.discogs.com/release/${id}` } : null;
 }
 
-module.exports = { discogsCredits, needsDiscogs, filedRelease, releaseCredits, readRole, splitRoles, VERSION };
+module.exports = { albumDiscogs, releaseInfo, durationMs, discogsCredits, needsDiscogs, filedRelease, releaseCredits, readRole, splitRoles, VERSION };

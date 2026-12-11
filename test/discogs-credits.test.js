@@ -3,7 +3,8 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { openDb, upsertAlbum, insertListen } = require('../src/db');
 const { saveCredits, saveDiscogsCredits, discogsOnlyCredits, otherAlbumCounts, personDetail } = require('../src/people');
-const { releaseCredits, readRole, splitRoles, discogsCredits, needsDiscogs } = require('../src/dgcredits');
+const { releaseCredits, readRole, splitRoles, discogsCredits, needsDiscogs, releaseInfo, albumDiscogs } = require('../src/dgcredits');
+const { albumInfo } = require('../src/mbinfo');
 // Shaped like Discogs' GET /releases/:id (hand-made; the API is unreachable from CI).
 const release = require('./fixtures/discogs-release-speak-no-evil.json');
 
@@ -101,5 +102,57 @@ test('looks up the main release of the album on Discogs, or the pressing picked 
     assert.equal(needsDiscogs(db, id), true);
     await discogsCredits(db, id, { fetchImpl });
     assert.deepEqual(discogsOnlyCredits(db, id).filter(c => c.kind === 'performer').map(c => c.name), ['Ron Carter']);
+  } finally { delete process.env.DISCOGS_KEY; delete process.env.DISCOGS_SECRET; }
+});
+
+test('a Discogs release reads as an album summary', () => {
+  const info = releaseInfo(release, { year: 1966 });
+  assert.equal(info.source, 'discogs');
+  assert.equal(info.artist, 'Wayne Shorter');
+  assert.equal(info.first_release_date, '1966');
+  assert.equal(info.release_date, '1966-12');
+  assert.equal(info.type, 'Vinyl, LP, Album, Mono');
+  assert.deepEqual(info.labels, [{ name: 'Blue Note', catalog_number: 'BLP 4194' }]);
+  assert.deepEqual(info.genres, ['hard bop', 'post bop', 'jazz']);
+  assert.equal(info.cover_url, 'https://i.discogs.com/front.jpg');
+  assert.deepEqual(info.media[0].tracks.map(t => [t.number, t.title, t.length_ms]), [['A1', 'Witch Hunt', 487000], ['A2', 'Fee-Fi-Fo-Fum', 351000]]);
+  assert.deepEqual(info.media[0].tracks[1].credits, [{ key: 'discogs-22050', name: 'Wayne Shorter', kind: 'writing', roles: ['arranged by'] }]);
+});
+
+test('albums with no master or MusicBrainz entry fall back to a single Discogs release', async () => {
+  process.env.DISCOGS_KEY = 'k'; process.env.DISCOGS_SECRET = 's';
+  try {
+    const db = openDb(':memory:');
+    const id = upsertAlbum(db, { title: 'Speak No Evil', artist: 'Wayne Shorter' });
+    listen(db, id);
+    // MusicBrainz knows nothing about it.
+    const mbNone = async url => ({ ok: true, status: 200, json: async () => ({ 'release-groups': [] }) });
+    assert.equal(await albumInfo(db, { id, artist: 'Wayne Shorter', title: 'Speak No Evil' }, { fetchImpl: mbNone }), null);
+    const json = body => ({ ok: true, status: 200, headers: { get: () => null }, text: async () => JSON.stringify(body) });
+    const fetchImpl = async url => {
+      if (url.includes('type=master')) return json({ results: [] });
+      if (url.includes('type=release')) return json({ results: [{ id: 1234567, type: 'release', title: 'Wayne Shorter - Speak No Evil', uri: '/release/1234567' }] });
+      if (url.endsWith('/releases/1234567')) return json(release);
+      return { ok: false, status: 404, headers: { get: () => null }, text: async () => '' };
+    };
+    const d = await albumDiscogs(db, id, { fetchImpl });
+    assert.equal(d.release.release_id, 1234567);
+    assert.equal(d.info.title, 'Speak No Evil');
+    assert.equal(d.info.media[0].tracks.length, 2);
+    assert.ok(d.credits.some(c => c.name === 'Ron Carter'), 'all Discogs personnel, since MusicBrainz has none');
+    const a = db.prepare('SELECT * FROM albums WHERE id = ?').get(id);
+    assert.equal(a.discogs_master_id, 0);
+    assert.equal(a.discogs_release_id, 1234567);
+    assert.deepEqual(JSON.parse(a.genres), ['hard bop', 'post bop', 'jazz'], 'genres from Discogs');
+    assert.equal(a.year, 1966);
+    // Served from what's filed afterwards, without asking Discogs again.
+    const again = await albumDiscogs(db, id, { fetchImpl: async () => { throw new Error('offline'); } });
+    assert.equal(again.info.title, 'Speak No Evil');
+    // A later MusicBrainz find with no genres doesn't wipe Discogs' genres.
+    const { saveCredits } = require('../src/people');
+    db.prepare("INSERT INTO mb_cache (key, data) VALUES ('rg:x', ?)").run(JSON.stringify({ v: 2, release_id: 'r', release_group_id: 'x', genres: [], credits: [], artists: [], media: [] }));
+    db.prepare("UPDATE albums SET musicbrainz_release_group_id = 'x' WHERE id = ?").run(id);
+    await albumInfo(db, { id, artist: 'Wayne Shorter', title: 'Speak No Evil', mbid: 'x' }, { cacheOnly: true });
+    assert.equal(JSON.parse(db.prepare('SELECT genres FROM albums WHERE id = ?').get(id).genres).length, 3);
   } finally { delete process.env.DISCOGS_KEY; delete process.env.DISCOGS_SECRET; }
 });
