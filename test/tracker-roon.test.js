@@ -175,3 +175,31 @@ test('Roon: "add to diary now" saves an accepted listen that the rest of the alb
   assert.equal(l[0].tracks_played, 6);
   assert.ok(Math.abs(l[0].played_seconds - 1440) <= 30, l[0].played_seconds);
 });
+
+test('Now Playing position starts over when the next track begins, even before Roon sends its seek', () => {
+  const r = roon();
+  const [a, b] = album('Seek', 'Artist', 2);
+  // Roon's zone update for the next track can arrive with no seek position yet.
+  const noSeek = (state, tr) => { const z = r.zone(state, tr); delete z.now_playing.seek_position; return z; };
+  r.send([{ ...r.zone('playing', a), now_playing: { ...r.zone('playing', a).now_playing, seek_position: 200 } }]);
+  r.advance(20);
+  r.send([noSeek('playing', b)]);
+  r.advance(5);
+  assert.equal(r.tracker.current(r.now)[0].track, b.title);
+  assert.equal(r.tracker.current(r.now)[0].track_seek, 5);
+});
+
+test('skipping within a track tells the pages, steady playback does not', () => {
+  const r = roon();
+  const [a] = album('Skip', 'Artist', 1);
+  const at = (seek) => { const z = r.zone('playing', a); z.now_playing.seek_position = seek; return z; };
+  let changes = 0;
+  r.send([at(0)]);
+  r.tracker.on('change', () => changes++);
+  r.advance(10); r.send([at(10)]);
+  r.advance(10); r.send([at(20)]);
+  assert.equal(changes, 0);
+  r.advance(1); r.send([at(150)]);
+  assert.equal(changes, 1);
+  assert.equal(r.tracker.current(r.now)[0].track_seek, 150);
+});
