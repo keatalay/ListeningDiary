@@ -140,7 +140,9 @@ async function fetchInfo({ artist, title, mbid }, opts) {
 function saveGenres(db, albumId, info) {
   if (!info) return;
   const json = JSON.stringify((info.genres || []).map(g => String(g).toLowerCase()));
-  try { db.prepare('UPDATE albums SET genres = ? WHERE id = ? AND genres_manual = 0 AND genres IS NOT ?').run(json, albumId, json); }
+  // An empty list only marks the album as looked up; it never replaces genres
+  // found elsewhere (Discogs).
+  try { db.prepare(`UPDATE albums SET genres = ? WHERE id = ? AND genres_manual = 0 AND genres IS NOT ?${json === '[]' ? ' AND genres IS NULL' : ''}`).run(json, albumId, json); }
   catch { /* older schema */ }
 }
 

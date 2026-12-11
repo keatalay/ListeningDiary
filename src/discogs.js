@@ -205,6 +205,17 @@ async function findMaster(artist, title, opts = {}) {
   return hit || null;
 }
 
+// Best single release for an album with no master on Discogs (smaller or
+// older records often exist only as one release).
+async function findRelease(artist, title, opts = {}) {
+  const p = new URLSearchParams({ type: 'release', per_page: '10', release_title: title });
+  if (artist && !/^various artists$/i.test(artist)) p.set('artist', artist);
+  const body = await request(`/database/search?${p}`, opts);
+  const norm = s => String(s || '').toLowerCase().replace(/\([^)]*\)|\[[^\]]*\]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const hit = ((body && body.results) || []).map(searchResult).find(r => norm(r.title) === norm(title));
+  return hit || null;
+}
+
 async function release(id, opts = {}) {
   const r = await request(`/releases/${Number(id)}`, opts);
   if (!r) return null;
@@ -276,7 +287,7 @@ async function addToWantlist(db, releaseId, opts = {}) {
 }
 
 module.exports = {
-  request, appCredentials, search, versions, findMaster, release, versionSummary, searchResult, cleanArtist,
+  request, appCredentials, search, versions, findMaster, findRelease, release, versionSummary, searchResult, cleanArtist,
   startConnect, finishConnect, account, disconnect, collectionStatus, folders, addToCollection, addToWantlist,
   getSetting, setSetting, setCipher, loadToken, saveToken, FORMAT_FILTER,
 };

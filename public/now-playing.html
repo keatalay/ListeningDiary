@@ -21,7 +21,7 @@ document.addEventListener('DOMContentLoaded', () => {
 const { el } = LD;
 const $ = id => document.getElementById(id);
 let zone = new URLSearchParams(location.search).get('zone');
-let fetchedAt = Date.now(), current = null, infoFor = null, info = null, people = {};
+let fetchedAt = Date.now(), current = null, infoFor = null, info = null, people = {}, discogs = null, mbError = null;
 
 function render(list) {
   fetchedAt = Date.now();
@@ -39,7 +39,7 @@ function render(list) {
     return;
   }
   document.title = `${p.track || p.album} · Now Playing`;
-  const big = p.image_key ? '/art/' + encodeURIComponent(p.image_key) : (info && info.cover_url);
+  const big = p.image_key ? '/art/' + encodeURIComponent(p.image_key) : ((info && info.cover_url) || (discogs && discogs.info && discogs.info.cover_url));
   const albumLink = p.album_id ? el('a', { href: '/album/' + p.album_id, style: 'color:inherit;text-decoration:none' }, p.album) : p.album;
   $('np').replaceChildren(el('div', { class: 'np-page' },
     LD.zoomable(LD.cover(big, 1000, 'bigcover'), big),
@@ -89,19 +89,19 @@ setInterval(tick, 1000);
 async function loadInfo(p) {
   const key = p.zone_id + '\u0001' + p.album;
   if (infoFor === key) { renderInfo(); return; }
-  infoFor = key; info = null;
+  infoFor = key; info = null; discogs = null; mbError = null;
   $('mb').replaceChildren(el('h2', {}, 'About This Album'), el('p', { class: 'muted' }, 'Looking it up on MusicBrainz…'));
   try {
     const r = await LD.api('/api/now-playing/info?zone=' + encodeURIComponent(p.zone_id));
     if (infoFor !== key) return;
-    info = r.info; people = r.people || {};
-    if (!p.image_key && info) render(LD.status.now_playing); else renderInfo();
+    info = r.info; people = r.people || {}; discogs = r.discogs || null; mbError = r.mb_error || null;
+    if (!p.image_key && (info || (discogs && discogs.info))) render(LD.status.now_playing); else renderInfo();
   } catch (e) {
     if (infoFor === key) $('mb').replaceChildren(el('h2', {}, 'About This Album'), el('p', { class: 'muted' }, 'Couldn’t reach MusicBrainz right now. ', el('button', { class: 'linkbtn', onclick: () => { infoFor = null; loadInfo(current); } }, 'Try again')));
   }
 }
 function renderInfo() {
-  $('mb').replaceChildren(el('h2', {}, 'About This Album'), LD.renderMbInfo(info, { track: current && current.track, people }));
+  $('mb').replaceChildren(el('h2', {}, 'About This Album'), LD.renderMbInfo(info, { track: current && current.track, people, discogs, mbError }));
 }
 
 LD.on('status', s => render(s.now_playing || []));

@@ -3,8 +3,7 @@
 // album in the diary they're on. Also the album page's Discogs personnel.
 const path = require('path');
 const express = require('express');
-const { personDetail, topPeople, validKey, discogsOnlyCredits } = require('../people');
-const dg = require('../discogs');
+const { personDetail, topPeople, validKey } = require('../people');
 const dgc = require('../dgcredits');
 
 const router = express.Router();
@@ -29,12 +28,7 @@ router.get('/api/albums/:id/discogs-credits', async (req, res, next) => {
   if (!/^\d+$/.test(req.params.id)) return next();
   const db = req.app.locals.db, id = Number(req.params.id);
   if (!db.prepare('SELECT 1 FROM albums WHERE id = ?').get(id)) return res.status(404).json({ error: 'no such album' });
-  let release = dgc.filedRelease(db, id), error = null;
-  if (dgc.needsDiscogs(db, id)) {
-    try { release = await dgc.discogsCredits(db, id); }
-    catch (e) { error = e.message; }
-  }
-  res.json({ configured: !!dg.appCredentials(), release, credits: release ? discogsOnlyCredits(db, id) : [], error });
+  res.json(await dgc.albumDiscogs(db, id));
 });
 
 module.exports = router;

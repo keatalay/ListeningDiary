@@ -171,11 +171,14 @@
 
   // ---- MusicBrainz details (album and Now Playing pages) ------------------------
   // info: from /api/albums/:id/info. opts.track: current track title to highlight.
-  // opts.discogs: /api/albums/:id/discogs-credits, personnel Discogs adds.
+  // opts.discogs: /api/albums/:id/discogs-credits: personnel Discogs adds,
+  // and the whole album from Discogs when MusicBrainz has no entry for it.
   LD.renderMbInfo = function (info, opts = {}) {
-    const dgx = opts.discogs && opts.discogs.release && opts.discogs.credits.length ? opts.discogs : null;
-    if (!info && !dgx) return el('p', { class: 'muted' }, 'No MusicBrainz entry found for this album.');
-    if (!info) info = { credits: [], artists: [], media: [], labels: [], genres: [], none: true };
+    const d = opts.discogs && opts.discogs.release ? opts.discogs : null;
+    const fromDiscogs = !info && d && d.info;
+    if (fromDiscogs) info = d.info;
+    const dgx = d && (fromDiscogs || d.credits.length) ? d : null;
+    if (!info) return el('p', { class: 'muted' }, 'No MusicBrainz or Discogs entry found for this album.');
     const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
     const facts = [
       ['Released', info.first_release_date],
@@ -220,13 +223,13 @@
         el('ul', {}, ...current.credits.map(creditItem))));
     }
     // Discogs personnel MusicBrainz doesn't credit, after MusicBrainz's own.
-    const extra = dgx ? dgx.credits.map(c => ({ ...c, from: 'discogs' })) : [];
+    const extra = dgx ? dgx.credits.map(c => ({ ...c, from: fromDiscogs ? null : 'discogs' })) : [];
     // The album's own artists lead the personnel when they're on other albums
     // you've heard and aren't credited by instrument already.
     const performers = [...byKind(info.credits, 'performer'), ...byKind(extra, 'performer')];
     const leaders = [
       ...(info.artists || []).filter(a => people[a.id] && !performers.some(c => c.id === a.id)),
-      ...byKind(extra, 'artist').filter(a => a.others),
+      ...byKind(extra, 'artist').filter(a => a.others && !performers.some(c => c.key === a.key)),
     ].map(a => ({ ...a, kind: 'performer', roles: ['album artist'] }));
     const production = [...byKind(info.credits, 'production'), ...byKind(extra, 'production')];
     const writing = [...byKind(info.credits, 'writing'), ...byKind(extra, 'writing')];
@@ -234,17 +237,12 @@
       creditBlock('Personnel', [...leaders, ...performers]),
       creditBlock('Production', production),
       creditBlock('Writing', writing),
-      performers.length + production.length + writing.length ? null : el('p', { class: 'muted' }, 'MusicBrainz has no credits for this release yet.'));
-    if (info.none) {
-      out.length = 0;
-      out.push(el('p', { class: 'muted' }, 'No MusicBrainz entry found for this album.'), credits);
-    } else {
-      out.push(el('div', { class: 'mb-cols' }, el('section', {}, el('h3', {}, 'Tracks'), tracklist), credits));
-    }
-    out.push(el('p', { class: 'source muted' }, 'From ',
-      info.musicbrainz_url ? el('a', { href: info.musicbrainz_url, target: '_blank', rel: 'noopener' }, 'MusicBrainz') : null,
-      info.musicbrainz_url && dgx ? ' and Discogs' : dgx ? 'Discogs' : null, '.',
-      dgx ? LD.discogsCredit(dgx.release.url) : null));
+      performers.length + production.length + writing.length ? null : el('p', { class: 'muted' }, fromDiscogs ? 'Discogs lists no credits for this release.' : 'MusicBrainz has no credits for this release yet.'));
+    out.push(el('div', { class: 'mb-cols' }, el('section', {}, el('h3', {}, 'Tracks'), tracklist), credits));
+    out.push(el('p', { class: 'source muted' },
+      fromDiscogs ? [opts.mbError ? 'Couldn’t reach MusicBrainz, so this is from Discogs.' : 'Not on MusicBrainz; this is from Discogs.', LD.discogsCredit(dgx.release.url)]
+        : ['From ', el('a', { href: info.musicbrainz_url, target: '_blank', rel: 'noopener' }, 'MusicBrainz'), dgx ? ' and Discogs' : null, '.',
+          dgx ? LD.discogsCredit(dgx.release.url) : null]));
     return el('div', { class: 'mb' }, ...out);
   };
 })();

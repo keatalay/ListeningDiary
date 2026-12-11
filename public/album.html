@@ -23,7 +23,7 @@ document.addEventListener('DOMContentLoaded', () => {
 const { el } = LD;
 const $ = id => document.getElementById(id);
 const id = location.pathname.split('/').pop();
-let data = null, info = undefined, people = {}, discogs = null, showAll = false;
+let data = null, info = undefined, people = {}, discogs = null, mbError = false, showAll = false;
 const dgBox = el('span', { class: 'dg-actions', style: 'margin:0' }), collectBox = el('div');
 let dgDone = false;
 // Discogs: link to the album, and (when connected) pick a pressing to add to the collection.
@@ -61,7 +61,7 @@ async function load() {
 function renderHead() {
   const { album: a, stats } = data;
   document.title = `${a.title} · Fermata`;
-  const cover = a.artwork_url || (info && info.cover_url);
+  const cover = a.artwork_url || (info && info.cover_url) || (discogs && discogs.info && discogs.info.cover_url);
   const stat = (big, small) => el('div', {}, el('b', {}, big), el('span', {}, small));
   $('head').replaceChildren(el('div', { class: 'album-head' },
     LD.zoomable(LD.cover(cover, 600, 'bigcover'), cover),
@@ -122,23 +122,34 @@ function renderHistory() {
 }
 
 async function loadInfo() {
-  try { const r = await LD.api(`/api/albums/${id}/info`); info = r.info; people = r.people || {}; }
-  catch { $('mb').replaceChildren(el('p', { class: 'muted' }, 'Couldn’t reach MusicBrainz right now. ', el('button', { class: 'linkbtn', onclick: () => { $('mb').replaceChildren(el('p', { class: 'muted' }, 'Looking it up on MusicBrainz…')); loadInfo(); } }, 'Try again'))); info = undefined; return; }
+  try { const r = await LD.api(`/api/albums/${id}/info`); info = r.info; people = r.people || {}; mbError = false; }
+  catch {
+    // Discogs can stand in; otherwise offer to try again.
+    mbError = true; info = null;
+    if (discogs && discogs.info) { renderInfo(); return; }
+    info = undefined;
+    $('mb').replaceChildren(el('p', { class: 'muted' }, 'Couldn’t reach MusicBrainz right now. ', el('button', { class: 'linkbtn', onclick: () => { $('mb').replaceChildren(el('p', { class: 'muted' }, 'Looking it up on MusicBrainz…')); loadInfo(); } }, 'Try again')));
+    return;
+  }
   renderInfo();
   // The lookup also files the album's genres: fetch the album again to show them.
   if (info && data.album.genres == null) { try { data = await LD.api('/api/albums/' + id); } catch { /* keep what we have */ } renderHead(); }
   else if (!data.album.artwork_url && info) renderHead();
 }
-// Personnel from Discogs, added to the credits when it arrives (quietly
-// left out if Discogs can't be reached).
+// Discogs: extra personnel, or the whole album when MusicBrainz has no entry
+// (or can't be reached). Quietly left out if Discogs can't be reached.
 async function loadDiscogs() {
   try { discogs = await LD.api(`/api/albums/${id}/discogs-credits`); } catch { return; }
-  if (info !== undefined && discogs.credits.length) renderInfo();
+  if (info === undefined && !mbError) return; // MusicBrainz still looking; it renders both
+  if (info || discogs.info || discogs.credits.length) { if (info === undefined) info = null; renderInfo(); }
+  if (!data.album.artwork_url && !(info && info.cover_url) && discogs.info && discogs.info.cover_url) renderHead();
+  // Discogs may have filled in genres and year.
+  if (!info && (data.album.genres == null || data.album.genres === '[]' || !data.album.year)) { try { data = await LD.api('/api/albums/' + id); renderHead(); } catch { /* keep */ } }
 }
 function renderInfo() {
   const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   const heard = new Set(data.listens.flatMap(l => (l.tracks || []).filter(t => t.played_seconds >= 30).map(t => norm(t.track))));
-  $('mb').replaceChildren(LD.renderMbInfo(info, { heard, people, discogs, hideGenres: true }));
+  $('mb').replaceChildren(LD.renderMbInfo(info, { heard, people, discogs, mbError, hideGenres: true }));
 }
 
 // Don't redraw under someone typing a note; their own saves already show.
