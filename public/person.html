@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Person · Fermata</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script src="/common.js" defer></script>
+</head>
+<body>
+<header id="top"></header>
+<main class="wide">
+  <a class="back" href="/albums" id="back">← Albums</a>
+  <div id="head"><p class="muted">Loading…</p></div>
+  <div class="grid" id="grid"></div>
+</main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+const { el } = LD;
+const $ = id => document.getElementById(id);
+const mbid = location.pathname.split('/').pop();
+// Back to the album this came from, when it did.
+if (document.referrer) {
+  const r = new URL(document.referrer);
+  if (r.origin === location.origin && /^\/(album|now-playing|person)\b/.test(r.pathname)) {
+    $('back').href = r.pathname + r.search;
+    $('back').textContent = r.pathname.startsWith('/album/') ? '← Album' : r.pathname.startsWith('/now-playing') ? '← Now Playing' : '← Back';
+  }
+}
+
+async function load() {
+  let d;
+  try { d = await LD.api('/api/people/' + mbid); }
+  catch { $('head').replaceChildren(el('h1', {}, 'Not in your diary'), el('p', { class: 'muted' }, 'No album you’ve listened to credits this person.')); $('grid').replaceChildren(); return; }
+  const { person: p, albums, stats } = d;
+  document.title = `${p.name} · Fermata`;
+  $('head').replaceChildren(
+    el('h1', {}, p.name),
+    el('p', { class: 'muted', style: 'margin-top:0' }, `On ${LD.plural(stats.albums, 'album')} in your diary · ${LD.plural(stats.plays, 'listen')} · `,
+      el('a', { href: p.musicbrainz_url, target: '_blank', rel: 'noopener' }, 'MusicBrainz ↗')));
+  $('grid').replaceChildren(...albums.map(a => el('a', { href: '/album/' + a.id },
+    LD.cover(a.artwork_url, 300),
+    el('div', { class: 'title' }, a.title),
+    el('div', { class: 'artist muted' }, a.artist, a.year ? ' · ' + a.year : ''),
+    el('div', { class: 'meta role' }, [a.leader ? 'album artist' : null, ...a.roles].filter(Boolean).join(', ') + (a.credited_as ? ` (as ${a.credited_as})` : '')),
+    el('div', { class: 'meta muted' }, LD.plural(a.plays, 'listen') + ' · ' + LD.fmtDay(a.last_listened)))));
+}
+LD.on('changed', load);
+load();
+});
+</script>
+</body>
+</html>

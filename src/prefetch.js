@@ -48,8 +48,9 @@ function startPrefetcher({ db, tracker, log = () => {}, sweepMinutes = 10, looku
     Promise.resolve()
       .then(async () => {
         // Already cached (e.g. a page looked it up)? Then there's nothing to do.
+        // Summaries from an older version count as missing, so they get refreshed.
         if (await lookup(db, e.album, { cacheOnly: true }) !== undefined) return;
-        await lookup(db, e.album);
+        await lookup(db, e.album, { strict: true });
         log(`[musicbrainz] cached "${e.album.title}"`);
       })
       .then(() => queue.delete(k), err => {
