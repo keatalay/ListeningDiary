@@ -284,7 +284,7 @@
   LD.pressingPicker = function (root, opts) {
     let lastTotal = null;
     let format = opts.format || null, page = 1, pages = 1, items = [], selected = opts.selectedId ? { discogs_release_id: opts.selectedId } : null, allFormats = false, gen = 0;
-    const filter = el('input', { type: 'search', placeholder: 'Filter by label, catalog number, country or year', 'aria-label': 'Filter pressings' });
+    const filter = el('input', { type: 'search', placeholder: matchMedia('(max-width: 700px)').matches ? 'Filter pressings' : 'Filter by label, catalog number, country or year', 'aria-label': 'Filter pressings' });
     const list = el('ul', { class: 'pressings', role: 'listbox' });
     const foot = el('div', { class: 'meta pressing-foot' });
     const fmtToggle = el('button', { type: 'button', class: 'linkbtn' });
