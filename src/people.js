@@ -186,5 +186,5 @@ function topPeople(db, { limit = 50, status = 'accepted' } = {}) {
 
 module.exports = {
   saveCredits, saveDiscogsCredits, replaceCredits, creditRows, otherAlbumCounts, discogsOnlyCredits, infoPeople,
-  personDetail, topPeople, validKey, personKey, MBID,
+  personDetail, topPeople, validKey, personKey, findPerson, MBID,
 };

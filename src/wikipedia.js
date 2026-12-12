@@ -1,8 +1,9 @@
 'use strict';
-// "About" blurbs for album pages: the introduction of the album's English
-// Wikipedia article. Only articles MusicBrainz links to the release group
-// (through Wikidata, or a direct Wikipedia link) are used; albums with no link
-// get no blurb rather than a guess by title. Wikipedia text is CC BY-SA 4.0,
+// "About" blurbs for album and person pages: the introduction of the English
+// Wikipedia article. Only articles MusicBrainz links to the release group or
+// artist (through Wikidata, or a direct Wikipedia link) are used, or for
+// Discogs-only people a Wikipedia link on their Discogs profile; anything
+// without a link gets no blurb rather than a guess by name. Wikipedia text is CC BY-SA 4.0,
 // so the page shows it with attribution and a link to the article.
 // Cached in mb_cache under "wp:" keys: finds for 30 days (an older one still
 // stands in when Wikipedia can't be reached), misses for a week.
@@ -85,7 +86,40 @@ async function albumAbout(db, album, opts = {}) {
   if (album.discogs_identified) return null; // MusicBrainz isn't asked about these
   const info = await albumInfo(db, { id: album.id, artist: album.artist, title: album.title, mbid: album.musicbrainz_release_group_id }, opts);
   if (!info || !info.release_group_id) return null;
-  const l = await links(db, info, opts);
+  return aboutFromLinks(db, await links(db, info, opts), opts);
+}
+
+// The About blurb for a credited person (a people row): the article linked
+// from their MusicBrainz artist, else one linked from their Discogs profile.
+async function personAbout(db, person, opts = {}) {
+  let l = null;
+  if (person.mbid) l = await personLinks(db, 'mb:' + person.mbid, async () => {
+    const a = await mbGet(`artist/${person.mbid}?inc=url-rels`, opts);
+    return wikiLinks(a && a.relations);
+  });
+  if (!(l && (l.wikidata || titleFromUrl(l.wikipedia_url))) && person.discogs_id) {
+    try {
+      l = await personLinks(db, 'dg:' + person.discogs_id, async () => {
+        const a = await (opts.discogsRequest || require('./discogs').request)(`/artists/${person.discogs_id}`, opts);
+        return { wikidata: null, wikipedia_url: ((a && a.urls) || []).find(u => titleFromUrl(u)) || null };
+      });
+    } catch (e) { if (e.code !== 'NO_DISCOGS') throw e; }
+  }
+  return l ? aboutFromLinks(db, l, opts) : null;
+}
+
+// A person's encyclopedia links, remembered (rechecked after a week when none).
+async function personLinks(db, id, lookup) {
+  const key = 'personlinks:' + id;
+  const c = cached(db, key);
+  if (c && c.data && (c.data.wikidata || c.data.wikipedia_url || c.age < MISS_TTL_MS)) return c.data;
+  const l = await lookup();
+  store(db, key, l);
+  return l;
+}
+
+// The article for {wikidata, wikipedia_url}, cached.
+async function aboutFromLinks(db, l, opts) {
   const ref = l.wikidata || titleFromUrl(l.wikipedia_url);
   if (!ref) return null;
   const key = 'wp:' + LANG + ':' + ref;
@@ -109,4 +143,4 @@ async function albumAbout(db, album, opts = {}) {
   return p;
 }
 
-module.exports = { albumAbout, titleFromUrl, articleUrl };
+module.exports = { albumAbout, personAbout, titleFromUrl, articleUrl };

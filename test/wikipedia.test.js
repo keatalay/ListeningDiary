@@ -105,3 +105,46 @@ test('an older copy stands in when Wikipedia is unreachable', async () => {
   const again = await albumAbout(db, album(db, id), { fetchImpl: fakeNet({ failWiki: true }).fetchImpl });
   assert.deepEqual(again, first);
 });
+
+const { personAbout } = require('../src/wikipedia');
+const MILES = '561d854a-6a28-4aa7-8c99-323e6ce46c2a';
+const milesExtract = { query: { pages: [{ pageid: 20646, ns: 0, title: 'Miles Davis', extract: 'A paragraph about the trumpeter.' }] } };
+function personNet({ mbRelations = [], discogsUrls = [] } = {}) {
+  const urls = [];
+  const ok = body => ({ ok: true, status: 200, json: async () => body });
+  const fetchImpl = async url => {
+    urls.push(url);
+    if (url.includes('musicbrainz.org/ws/2/artist/')) return ok({ id: MILES, relations: mbRelations });
+    if (url.includes('wikidata.org')) return ok({ entities: { Q93341: { id: 'Q93341', sitelinks: { enwiki: { title: 'Miles Davis' } } } } });
+    if (url.includes('en.wikipedia.org/w/api.php')) return ok(milesExtract);
+    return { ok: false, status: 404, json: async () => null };
+  };
+  const discogsRequest = async path => { urls.push('discogs:' + path); return { id: 23755, urls: discogsUrls }; };
+  return { urls, fetchImpl, discogsRequest };
+}
+
+test('a person page follows their MusicBrainz artist to Wikidata and Wikipedia', async () => {
+  const db = openDb(':memory:');
+  const net = personNet({ mbRelations: [{ type: 'wikidata', url: { resource: 'https://www.wikidata.org/wiki/Q93341' } }] });
+  const a = await personAbout(db, { mbid: MILES, discogs_id: 23755, name: 'Miles Davis' }, net);
+  assert.equal(a.title, 'Miles Davis');
+  assert.deepEqual(a.paragraphs, ['A paragraph about the trumpeter.']);
+  assert.ok(!net.urls.some(u => u.startsWith('discogs:')), 'Discogs not needed');
+  const n = net.urls.length;
+  await personAbout(db, { mbid: MILES, discogs_id: 23755, name: 'Miles Davis' }, net);
+  assert.equal(net.urls.length, n, 'links and article cached');
+});
+
+test('Discogs-only people use a Wikipedia link from their Discogs profile', async () => {
+  const db = openDb(':memory:');
+  const net = personNet({ discogsUrls: ['https://www.milesdavis.com', 'https://en.wikipedia.org/wiki/Miles_Davis'] });
+  const a = await personAbout(db, { mbid: null, discogs_id: 23755, name: 'Miles Davis' }, net);
+  assert.equal(a && a.url, 'https://en.wikipedia.org/wiki/Miles_Davis');
+});
+
+test('people with no linked article get no blurb', async () => {
+  const db = openDb(':memory:');
+  const net = personNet({ discogsUrls: ['https://fr.wikipedia.org/wiki/Miles_Davis'] });
+  assert.equal(await personAbout(db, { mbid: MILES, discogs_id: 23755, name: 'Miles Davis' }, net), null);
+  assert.ok(!net.urls.some(u => u.includes('wikipedia.org') || u.includes('wikidata.org')));
+});

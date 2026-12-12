@@ -142,23 +142,12 @@ async function loadInfo() {
 }
 // The album's Wikipedia introduction (only when MusicBrainz links an article).
 // Quietly left out when there's none or Wikipedia can't be reached.
-let aboutOpen = false;
 async function loadAbout() {
   let r;
   try { r = await LD.api(`/api/albums/${id}/about`); } catch { return; }
   renderAbout(r.about);
 }
-function renderAbout(a) {
-  if (!a || !a.paragraphs || !a.paragraphs.length) { $('about').replaceChildren(); return; }
-  const more = a.paragraphs.length > 1;
-  const body = el('div', { class: 'about-text' }, ...a.paragraphs.map((p, i) =>
-    el('p', { hidden: i > 0 && !aboutOpen ? '' : null }, p)));
-  const toggle = more ? el('button', { class: 'linkbtn', type: 'button', onclick: () => { aboutOpen = !aboutOpen; renderAbout(a); } }, aboutOpen ? 'Show less' : 'Read more') : null;
-  $('about').replaceChildren(el('div', { class: 'about' }, body,
-    el('p', { class: 'about-credit muted' }, toggle, toggle ? ' · ' : null, 'From the Wikipedia article ',
-      el('a', { href: a.url, target: '_blank', rel: 'noopener' }, `“${a.title}” ↗`), ', ',
-      el('a', { href: a.license_url, target: '_blank', rel: 'noopener license' }, a.license), '.')));
-}
+const renderAbout = a => LD.renderAbout($('about'), a);
 // Discogs: extra personnel, or the whole album when MusicBrainz has no entry
 // (or can't be reached). Quietly left out if Discogs can't be reached.
 async function loadDiscogs() {
