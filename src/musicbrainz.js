@@ -50,4 +50,4 @@ async function searchReleaseGroups(q, { limit = 8, fetchImpl = fetch } = {}) {
   }));
 }
 
-module.exports = { searchReleaseGroups, mbGet };
+module.exports = { searchReleaseGroups, mbGet, UA };
