@@ -155,6 +155,7 @@ function buildMenu() {
     ...((status.in_progress || []).length ? [{ label: 'Now Playing…', enabled: !!url && reachable, click: () => openWindow('/now-playing') }] : []),
     { label: 'Open Diary', enabled: !!url && reachable, click: () => openWindow('/') },
     { label: 'Add a Listen…', enabled: !!url && reachable, click: () => openWindow('/add') },
+    { label: 'Settings…', enabled: !!url && reachable, click: () => openWindow('/settings') },
     { label: 'Discogs…', enabled: !!url && reachable, click: () => openWindow('/discogs') },
     ...(mode === 'client' && status.unpaired
       ? [{ label: 'Pair This Mac…', enabled: !!url, click: () => openWindow('/pair') }]
@@ -363,6 +364,7 @@ function buildAppMenu() {
       { label: 'Albums', accelerator: 'CmdOrCtrl+4', click: nav('/albums') },
       { label: 'Now Playing', accelerator: 'CmdOrCtrl+5', click: nav('/now-playing') },
       { label: 'Devices', click: nav('/devices') },
+      { label: 'Settings', accelerator: 'CmdOrCtrl+,', click: nav('/settings') },
       { type: 'separator' },
       { role: 'reload' }, { type: 'separator' },
       { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' },

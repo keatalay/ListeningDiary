@@ -102,6 +102,7 @@ function createServer(ctx) {
     if (!/^\d+$/.test(req.params.id)) return next(); // e.g. /api/albums/search
     const d = albumDetail(ctx.db, req.params.id);
     if (!d) return res.status(404).json({ error: 'no such album' });
+    d.starred = require('./stars').starredTracks(ctx.db, d.album.id);
     res.json(d);
   });
   // MusicBrainz details and credits (looked up once, then cached).

@@ -119,7 +119,10 @@ To build the image yourself, use `docker compose up -d --build` with `docker-com
 - MusicBrainz details are fetched in the background as soon as an album plays or a
   listen is saved, plus a slow sweep through the library, and kept in the database. Busy
   or failed lookups are retried later (1 min, 5 min, 30 min, 2 h, 6 h). `PREFETCH=0` turns
-  the background fetching off.
+  the background fetching off (also a switch on the Settings page).
+- **Settings** (`/settings`): listen-counting thresholds, checking off heard tracks on album
+  pages (off by default) and background lookups. Stored in the diary's `settings` table, so
+  every device shares them. Album pages also let you star tracks (`track_stars`).
 
 ## Discogs
 
@@ -151,6 +154,8 @@ same zone within 6 hours (after dinner, after a restart) continues the same list
 couple of tracks played before a break are added to it. Playing the album again from its
 first track after a full listen is a new listen (shown as ×2 in the diary). Grouping or
 ungrouping zones in Roon mid-album doesn't split it.
+
+These are also on the Settings page; a value saved there wins over the environment variable.
 
 | Variable | Default | Meaning |
 |---|---|---|
