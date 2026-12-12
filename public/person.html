@@ -15,6 +15,7 @@
 <main class="wide">
   <a class="back" href="/albums" id="back">← Albums</a>
   <div id="head"><p class="muted">Loading…</p></div>
+  <div id="about"></div>
   <div class="grid" id="grid"></div>
 </main>
 <script>
@@ -42,7 +43,7 @@ async function load() {
     el('p', { class: 'muted', style: 'margin-top:0' }, `On ${LD.plural(stats.albums, 'album')} in your diary · ${LD.plural(stats.plays, 'listen')}`,
       p.musicbrainz_url ? [' · ', el('a', { href: p.musicbrainz_url, target: '_blank', rel: 'noopener' }, 'MusicBrainz ↗')] : null,
       p.discogs_url ? [' · ', el('a', { href: p.discogs_url, target: '_blank', rel: 'noopener' }, 'Discogs ↗')] : null),
-    albums.some(a => a.sources.includes('discogs')) ? el('p', { class: 'muted', style: 'font-size:0.8rem' }, 'Credits from MusicBrainz and Discogs.', LD.discogsCredit(p.discogs_url || 'https://www.discogs.com')) : null);
+    ...(albums.some(a => a.sources.includes('discogs')) ? [el('p', { class: 'muted', style: 'font-size:0.8rem' }, 'Credits from MusicBrainz and Discogs.', LD.discogsCredit(p.discogs_url || 'https://www.discogs.com'))] : []));
   $('grid').replaceChildren(...albums.map(a => el('a', { href: '/album/' + a.id },
     LD.cover(a.artwork_url, 300),
     el('div', { class: 'title' }, a.title),
@@ -50,8 +51,14 @@ async function load() {
     el('div', { class: 'meta role' }, [a.leader ? 'album artist' : null, ...a.roles].filter(Boolean).join(', ') + (a.credited_as ? ` (as ${a.credited_as})` : '')),
     el('div', { class: 'meta muted' }, LD.plural(a.plays, 'listen') + ' · ' + LD.fmtDay(a.last_listened)))));
 }
+// Their Wikipedia introduction, when MusicBrainz or Discogs links an article.
+// Quietly left out when there's none or Wikipedia can't be reached.
+async function loadAbout() {
+  try { const r = await LD.api(`/api/people/${key}/about`); LD.renderAbout($('about'), r.about); } catch { /* none */ }
+}
 LD.on('changed', load);
 load();
+loadAbout();
 });
 </script>
 </body>

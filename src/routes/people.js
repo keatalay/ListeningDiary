@@ -3,7 +3,8 @@
 // album in the diary they're on. Also the album page's Discogs personnel.
 const path = require('path');
 const express = require('express');
-const { personDetail, topPeople, validKey } = require('../people');
+const { personDetail, topPeople, validKey, findPerson } = require('../people');
+const { personAbout } = require('../wikipedia');
 const dgc = require('../dgcredits');
 
 const router = express.Router();
@@ -20,6 +21,15 @@ router.get('/api/people/:key', (req, res) => {
   const d = personDetail(req.app.locals.db, req.params.key);
   if (!d) return res.status(404).json({ error: 'nobody by that id in the diary' });
   res.json(d);
+});
+
+// The person's Wikipedia introduction, when MusicBrainz or Discogs links one.
+router.get('/api/people/:key/about', async (req, res) => {
+  if (!validKey(req.params.key)) return res.status(400).json({ error: 'not a MusicBrainz or Discogs artist id' });
+  const p = findPerson(req.app.locals.db, req.params.key);
+  if (!p) return res.status(404).json({ error: 'nobody by that id in the diary' });
+  try { res.json({ about: await personAbout(req.app.locals.db, p) }); }
+  catch (e) { res.status(502).json({ error: `Wikipedia lookup failed: ${e.message}` }); }
 });
 
 // Personnel Discogs credits on this album that MusicBrainz doesn't, looked

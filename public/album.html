@@ -18,6 +18,7 @@
   <h2>Your Listens</h2>
   <ul class="history" id="history"></ul>
   <h2>About This Album</h2>
+  <div id="about"></div>
   <section id="mb"><p class="muted">Looking it up on MusicBrainz…</p></section>
 </main>
 <script>
@@ -58,7 +59,7 @@ async function load() {
   try { data = await LD.api('/api/albums/' + id); }
   catch (e) { $('head').replaceChildren(el('h1', {}, 'Album not found'), el('p', { class: 'muted' }, 'It may have been removed.')); $('history').replaceChildren(); $('mb').replaceChildren(); return; }
   renderHead(); renderHistory();
-  if (info === undefined) { loadInfo(); loadDiscogs(); } else renderInfo();
+  if (info === undefined) { loadInfo(); loadDiscogs(); loadAbout(); } else renderInfo();
 }
 
 function renderHead() {
@@ -139,6 +140,14 @@ async function loadInfo() {
   if (info && data.album.genres == null) { try { data = await LD.api('/api/albums/' + id); } catch { /* keep what we have */ } renderHead(); }
   else if (!data.album.artwork_url && info) renderHead();
 }
+// The album's Wikipedia introduction (only when MusicBrainz links an article).
+// Quietly left out when there's none or Wikipedia can't be reached.
+async function loadAbout() {
+  let r;
+  try { r = await LD.api(`/api/albums/${id}/about`); } catch { return; }
+  renderAbout(r.about);
+}
+const renderAbout = a => LD.renderAbout($('about'), a);
 // Discogs: extra personnel, or the whole album when MusicBrainz has no entry
 // (or can't be reached). Quietly left out if Discogs can't be reached.
 async function loadDiscogs() {
@@ -193,7 +202,7 @@ async function renderIdentify() {
     try {
       discogs = await LD.api(`/api/albums/${id}/identify`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ link: input.value.trim() }) });
     } catch (err) { identifyMsg = err.message; go.disabled = false; msg.className = 'msg err'; msg.textContent = err.message; return; }
-    identifyOpen = false; identifyMsg = null; info = null; people = {}; mbError = false; dgDone = false;
+    identifyOpen = false; identifyMsg = null; info = null; people = {}; renderAbout(null); mbError = false; dgDone = false;
     try { data = await LD.api('/api/albums/' + id); } catch { /* keep */ }
     renderHead(); renderInfo();
   };

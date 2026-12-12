@@ -190,6 +190,20 @@
   // info: from /api/albums/:id/info. opts.track: current track title to highlight.
   // opts.discogs: /api/albums/:id/discogs-credits: personnel Discogs adds,
   // and the whole album from Discogs when MusicBrainz has no entry for it.
+  // A Wikipedia introduction ({title, url, paragraphs, license, license_url}
+  // from /api/.../about) into box: first paragraph, Read more for the rest,
+  // and the CC BY-SA credit. Empties box when there's none.
+  LD.renderAbout = function (box, a, open = false) {
+    if (!a || !a.paragraphs || !a.paragraphs.length) { box.replaceChildren(); return; }
+    const more = a.paragraphs.length > 1;
+    const toggle = more ? el('button', { class: 'linkbtn', type: 'button', onclick: () => LD.renderAbout(box, a, !open) }, open ? 'Show less' : 'Read more') : null;
+    box.replaceChildren(el('div', { class: 'about' },
+      el('div', { class: 'about-text' }, ...a.paragraphs.map((p, i) => el('p', { hidden: i > 0 && !open }, p))),
+      el('p', { class: 'about-credit muted' }, toggle, toggle ? ' · ' : null, 'From the Wikipedia article ',
+        el('a', { href: a.url, target: '_blank', rel: 'noopener' }, `“${a.title}” ↗`), ', ',
+        el('a', { href: a.license_url, target: '_blank', rel: 'noopener license' }, a.license), '.')));
+  };
+
   LD.renderMbInfo = function (info, opts = {}) {
     const d = opts.discogs && opts.discogs.release ? opts.discogs : null;
     const fromDiscogs = !info && d && d.info;

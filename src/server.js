@@ -4,6 +4,7 @@ const path = require('path');
 const express = require('express');
 const { listListens, listenMonths, listGenres, listAlbums, albumDetail, countPending, acceptListens, rejectListens } = require('./db');
 const { albumInfo } = require('./mbinfo');
+const { albumAbout } = require('./wikipedia');
 const { otherAlbumCounts, infoPeople } = require('./people');
 const { albumDiscogs } = require('./dgcredits');
 const { libraryStats } = require('./stats');
@@ -113,6 +114,15 @@ function createServer(ctx) {
       // people: for each credited MusicBrainz artist, how many other diary albums they're on.
       res.json({ info, people: otherAlbumCounts(ctx.db, infoPeople(info), { excludeAlbumId: a.id }) });
     } catch (e) { res.status(502).json({ error: `MusicBrainz lookup failed: ${e.message}` }); }
+  });
+
+  // The album's Wikipedia introduction, when MusicBrainz links an article.
+  app.get('/api/albums/:id/about', async (req, res, next) => {
+    if (!/^\d+$/.test(req.params.id)) return next();
+    const a = ctx.db.prepare('SELECT * FROM albums WHERE id = ?').get(Number(req.params.id));
+    if (!a) return res.status(404).json({ error: 'no such album' });
+    try { res.json({ about: await albumAbout(ctx.db, a) }); }
+    catch (e) { res.status(502).json({ error: `Wikipedia lookup failed: ${e.message}` }); }
   });
 
   // One listen with its album and the tracks heard (Roon).

@@ -119,15 +119,27 @@ function summarizeRelease(rg, rel) {
     genres: [...new Set(genres)].slice(0, 6),
     media,
     credits,
+    // Encyclopedia links on the release group, for the album page's About
+    // blurb. null: looked, none linked (undefined in summaries cached before).
+    ...wikiLinks(rg.relations),
     cover_url: `https://coverartarchive.org/release-group/${rg.id}/front-500`,
     musicbrainz_url: `https://musicbrainz.org/release-group/${rg.id}`,
   };
 }
 
+// The release group's Wikidata item ("Q123") and any direct Wikipedia link.
+function wikiLinks(relations) {
+  const urls = (relations || []).filter(r => r.url && r.url.resource);
+  const wd = urls.find(r => r.type === 'wikidata');
+  const wp = urls.find(r => r.type === 'wikipedia');
+  const q = wd && /\/(Q\d+)$/.exec(wd.url.resource);
+  return { wikidata: q ? q[1] : null, wikipedia_url: wp ? wp.url.resource : null };
+}
+
 async function fetchInfo({ artist, title, mbid }, opts) {
   const rgid = mbid || await findReleaseGroup(artist, title, opts);
   if (!rgid) return null;
-  const rg = await mbGet(`release-group/${rgid}?inc=releases+genres+artist-credits`, opts);
+  const rg = await mbGet(`release-group/${rgid}?inc=releases+genres+artist-credits+url-rels`, opts);
   if (!rg) return null;
   const pick = pickRelease(rg.releases);
   if (!pick) return null;
@@ -201,4 +213,4 @@ function backfillCredits(db) {
   return n;
 }
 
-module.exports = { INFO_VERSION, backfillCredits, albumInfo, summarizeRelease, pickRelease, cleanTitle, findReleaseGroup };
+module.exports = { INFO_VERSION, wikiLinks, backfillCredits, albumInfo, summarizeRelease, pickRelease, cleanTitle, findReleaseGroup };
