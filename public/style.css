@@ -240,6 +240,14 @@ select:hover { border-color: var(--muted); }
 .radio { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--muted); flex: none; }
 li[aria-selected=true] > .radio { border-color: var(--accent); background: radial-gradient(var(--accent) 45%, transparent 50%); }
 .pressing-foot { margin-top: 6px; }
+.collect-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.collect-head .linkbtn { font-size: 0.9rem; }
+.btn.active { border-color: var(--accent); color: var(--accent); }
+.owned:empty { display: none; }
+.owned { margin-top: 12px; font-size: 0.9rem; color: var(--muted); }
+.owned-line + .owned-line { margin-top: 4px; }
+.owned .badge { margin: 0 4px 0 0; }
+.owned a { color: inherit; }
 .dg-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
 .badge.muted-badge { border-color: var(--line); color: var(--muted); }
 .save-state { font-size: 0.85rem; color: var(--muted); }

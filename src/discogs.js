@@ -195,6 +195,26 @@ async function versions(masterId, { format = null, page = 1, perPage = 50, ...op
   };
 }
 
+// The pressings of a master that are in the connected user's collection or
+// wantlist (Discogs has no per-master collection query, so walk the versions
+// as the user, 100 at a time, up to maxPages). null when not connected.
+async function ownedVersions(db, masterId, { maxPages = 5, ...opts } = {}) {
+  if (!account(db)) return null;
+  const collection = [], wantlist = [];
+  let page = 1, pages = 1;
+  do {
+    const r = await versions(masterId, { ...opts, db, page, perPage: 100 });
+    if (!r) break;
+    for (const v of r.versions) {
+      if (v.in_collection) collection.push(v);
+      else if (v.in_wantlist) wantlist.push(v);
+    }
+    pages = r.pages || 1;
+    page++;
+  } while (page <= pages && page <= maxPages);
+  return { collection, wantlist, complete: page > pages };
+}
+
 // Best master for an album we know by name (to link out / list pressings).
 async function findMaster(artist, title, opts = {}) {
   const p = new URLSearchParams({ type: 'master', per_page: '5', release_title: title });
@@ -287,7 +307,7 @@ async function addToWantlist(db, releaseId, opts = {}) {
 }
 
 module.exports = {
-  request, appCredentials, search, versions, findMaster, findRelease, release, versionSummary, searchResult, cleanArtist,
+  request, appCredentials, search, versions, ownedVersions, findMaster, findRelease, release, versionSummary, searchResult, cleanArtist,
   startConnect, finishConnect, account, disconnect, collectionStatus, folders, addToCollection, addToWantlist,
   getSetting, setSetting, setCipher, loadToken, saveToken, FORMAT_FILTER,
 };

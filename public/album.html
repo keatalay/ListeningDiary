@@ -27,9 +27,9 @@ const { el } = LD;
 const $ = id => document.getElementById(id);
 const id = location.pathname.split('/').pop();
 let data = null, info = undefined, people = {}, discogs = null, mbError = false, showAll = false;
-const dgBox = el('span', { class: 'dg-actions', style: 'margin:0' }), collectBox = el('div');
+const dgBox = el('span', { class: 'dg-actions', style: 'margin:0' }), collectBox = el('div', { class: 'collect-panel', hidden: '' }), ownedBox = el('div', { class: 'owned' });
 let dgDone = false;
-// Discogs: link to the album, and (when connected) pick a pressing to add to the collection.
+// Discogs: link to the album, and (when connected) pick a version to add to the collection.
 async function setupDiscogs() {
   if (dgDone) return;
   dgDone = true;
@@ -39,18 +39,45 @@ async function setupDiscogs() {
   try { m = await LD.api('/api/discogs/album/' + id); } catch { return; }
   if (!m.url) { dgBox.replaceChildren(); return; }
   const kids = [el('a', { class: 'btn secondary small', href: m.url, target: '_blank', rel: 'noopener' }, 'View on Discogs ↗')];
+  if (st.account) loadOwned(m);
   if (!m.master_id) { dgBox.replaceChildren(...kids); return; }
-  const open = el('button', { class: 'btn secondary small', type: 'button' }, st.account ? 'Add to Discogs…' : 'Pressings…');
-  open.onclick = () => {
-    open.disabled = true;
+  const open = el('button', { class: 'btn secondary small', type: 'button', 'aria-expanded': 'false' }, st.account ? 'Add to Discogs…' : 'Pressings…');
+  let built = false;
+  const setOpen = show => {
+    collectBox.hidden = !show;
+    open.setAttribute('aria-expanded', String(show));
+    open.classList.toggle('active', show);
+    if (!show || built) return;
+    built = true;
     const list = el('div'), actions = el('div', { class: 'dg-actions' });
-    collectBox.replaceChildren(el('h3', {}, st.account ? 'Pick the pressing you have or want' : 'Pressings on Discogs'), list, actions);
+    const close = el('button', { class: 'linkbtn', type: 'button', title: 'Close (Esc)', onclick: () => { setOpen(false); open.focus(); } }, 'Close ✕');
+    collectBox.replaceChildren(el('div', { class: 'collect-head' }, el('h3', {}, st.account ? 'Pick the version you have or want' : 'Versions on Discogs'), close), list, actions);
     LD.pressingPicker(list, { masterId: m.master_id, onChange: v => {
-      if (v) LD.discogsActions(actions, { releaseId: v.discogs_release_id, discogsUrl: v.discogs_url }); else actions.replaceChildren();
+      if (v) LD.discogsActions(actions, { releaseId: v.discogs_release_id, discogsUrl: v.discogs_url, onAdded: () => loadOwned(m) }); else actions.replaceChildren();
     } });
   };
+  open.onclick = () => setOpen(collectBox.hidden);
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || collectBox.hidden) return;
+    if (e.target.matches && e.target.matches('input[type=search]') && e.target.value) return; // Escape clears the filter first
+    setOpen(false); open.focus();
+  });
   kids.push(open);
   dgBox.replaceChildren(...kids);
+}
+// "In your collection" for any version of the album (or the identified release).
+async function loadOwned(m) {
+  let have = [], want = [];
+  try {
+    if (m.master_id) { const r = await LD.api(`/api/discogs/masters/${m.master_id}/mine`); have = r.collection || []; want = r.wantlist || []; }
+    else if (m.release_id) { const r = await LD.api('/api/discogs/collection/' + m.release_id); if (r && r.in_collection) have = [{ discogs_url: m.url, summary: 'This release' }]; }
+  } catch { return; }
+  const line = (label, cls, vs) => el('div', { class: 'owned-line' }, el('span', { class: 'badge ' + cls }, label),
+    ...vs.flatMap((v, i) => [i ? ', ' : ' ', el('a', { href: v.discogs_url, target: '_blank', rel: 'noopener', title: 'Open on Discogs' }, v.summary || v.title)]));
+  ownedBox.replaceChildren(...[
+    have.length ? line('✓ In your collection', '', have) : null,
+    !have.length && want.length ? line('In your wantlist', 'muted-badge', want) : null,
+  ].filter(Boolean));
 }
 const SHOW = 10;
 if (document.referrer && new URL(document.referrer).pathname === '/albums') { $('back').href = '/albums'; $('back').textContent = '← Albums'; }
@@ -78,7 +105,8 @@ function renderHead() {
         stats.first_listened ? stat(LD.fmtDay(stats.first_listened), 'first listen') : null,
         stats.last_listened && stats.plays > 1 ? stat(LD.fmtDay(stats.last_listened), 'latest listen') : null,
         stats.played_seconds ? stat(LD.fmtMinutes(stats.played_seconds), 'played in Roon') : null),
-      el('div', { class: 'dg-actions', style: 'margin-top:18px' }, el('a', { class: 'btn secondary small', href: '/add?album=' + a.id }, 'Add a Listen of This Album'), dgBox))),
+      el('div', { class: 'dg-actions', style: 'margin-top:18px' }, el('a', { class: 'btn secondary small', href: '/add?album=' + a.id }, 'Add a Listen of This Album'), dgBox),
+      ownedBox)),
     collectBox);
   setupDiscogs();
 }
