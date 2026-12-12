@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161617" media="(prefers-color-scheme: dark)">
+<title>Settings · Fermata</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script src="/common.js" defer></script>
+</head>
+<body>
+<header id="top"></header>
+<main class="settings">
+  <h1 style="margin-top:24px">Settings</h1>
+  <p class="muted lede" id="where">These settings are kept with your diary, so they apply on every Mac and device that uses it.</p>
+  <p class="saved" id="saved" role="status" aria-live="polite"></p>
+
+  <h2>Album Pages</h2>
+  <div id="album-settings"></div>
+
+  <h2>Counting Listens in Roon</h2>
+  <p class="muted set-intro">How Fermata decides that an album played in Roon was a listen. Changes apply from now on; listens already in your diary stay as they are.</p>
+  <div id="count-settings"></div>
+  <p><button class="linkbtn" type="button" id="reset-count">Restore the defaults</button></p>
+
+  <h2>Album Details</h2>
+  <div id="lookup-settings"></div>
+
+  <h2>Connections</h2>
+  <div class="links" id="links"></div>
+</main>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+const { el } = LD;
+const $ = id => document.getElementById(id);
+let cur = null, defaults = {}, limits = {};
+const fields = {}; // key -> { input, kind }
+
+const TOGGLES = {
+  checkHeardTracks: ['album-settings', 'Check off tracks you’ve heard', 'Mark tracks played in Roon with a ✓ in an album’s track list.'],
+  prefetch: ['lookup-settings', 'Look up albums in the background', 'Fetch MusicBrainz, Discogs and Wikipedia details for albums before you open them, so their pages load right away. When off, albums are looked up as you open them.'],
+};
+const NUMBERS = [
+  ['minTracks', 'Tracks needed', 'Play at least this many tracks of an album in a row for it to count…', 'tracks'],
+  ['minAlbumMinutes', '…or minutes played', '…or this much playing time, for albums with a few long tracks.', 'minutes'],
+  ['minTrackSeconds', 'A track counts after', 'Tracks skipped sooner than this don’t count toward the tracks needed.', 'seconds'],
+  ['sessionGapMinutes', 'Pause that ends a listen', 'Nothing playing in a zone for this long closes the listen.', 'minutes'],
+  ['continueHours', 'Pick up where you left off', 'Coming back to the same album in the same zone within this time continues the same listen instead of starting a new one. 0 turns this off.', 'hours'],
+];
+
+let msgTimer = null;
+function say(text, err = false) {
+  clearTimeout(msgTimer);
+  $('saved').textContent = text; $('saved').className = 'saved' + (err ? ' err' : '');
+  if (!err) msgTimer = setTimeout(() => { $('saved').textContent = ''; }, 2500);
+}
+async function save(patch) {
+  try {
+    const r = await LD.api('/api/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch) });
+    cur = r.settings; fill(); say('Saved');
+  } catch (e) { say(e.message || 'Couldn’t save that.', true); fill(); }
+}
+
+function build() {
+  for (const [key, [box, title, desc]] of Object.entries(TOGGLES)) {
+    const input = el('input', { type: 'checkbox', class: 'switch', role: 'switch', id: 'set-' + key });
+    input.onchange = () => save({ [key]: input.checked });
+    fields[key] = { input, kind: 'bool' };
+    $(box).append(el('div', { class: 'setting' },
+      el('label', { class: 'what', for: 'set-' + key, style: 'margin:0;font-size:inherit;cursor:pointer' }, el('b', {}, title), el('span', {}, desc)),
+      el('div', { class: 'ctl' }, input)));
+  }
+  for (const [key, title, desc, unit] of NUMBERS) {
+    const lim = limits[key] || {};
+    const input = el('input', { type: 'number', inputmode: 'numeric', min: lim.min, max: lim.max, step: 1, id: 'set-' + key, required: '' });
+    const commit = () => {
+      const v = Number(input.value);
+      if (String(v) === String(cur[key])) return;
+      if (!input.value || !input.checkValidity()) { say(`Use a whole number from ${lim.min} to ${lim.max}.`, true); return; }
+      save({ [key]: v });
+    };
+    input.onchange = commit;
+    input.onkeydown = e => { if (e.key === 'Enter') input.blur(); };
+    fields[key] = { input, kind: 'int' };
+    $('count-settings').append(el('div', { class: 'setting num' },
+      el('label', { class: 'what', for: 'set-' + key, style: 'margin:0;font-size:inherit' }, el('b', {}, title), el('span', {}, desc, el('em', { class: 'default', 'data-key': key }))),
+      el('div', { class: 'ctl' }, input, el('span', { class: 'unit' }, unit))));
+  }
+  $('reset-count').onclick = () => save(Object.fromEntries(NUMBERS.map(([k]) => [k, null])));
+}
+function fill() {
+  for (const [key, f] of Object.entries(fields)) {
+    if (f.kind === 'bool') f.input.checked = !!cur[key];
+    else if (document.activeElement !== f.input || f.input.value === '') f.input.value = cur[key];
+  }
+  for (const d of document.querySelectorAll('.default')) {
+    const k = d.dataset.key;
+    d.textContent = cur[k] === defaults[k] ? '' : ` Default ${defaults[k]}.`;
+  }
+  $('reset-count').hidden = NUMBERS.every(([k]) => cur[k] === defaults[k]);
+}
+
+async function links() {
+  const [dg, info] = await Promise.all([LD.discogs().catch(() => ({})), LD.api('/api/info').catch(() => null)]);
+  const row = (title, desc, href, label) => el('div', { class: 'setting' },
+    el('div', { class: 'what' }, el('b', {}, title), el('span', {}, desc)),
+    el('div', { class: 'ctl' }, el('a', { class: 'btn secondary small', href }, label)));
+  $('links').replaceChildren(...[
+    dg.configured ? row('Discogs', dg.account ? `Connected as ${dg.account.username}.` : 'Not connected. Connect to add records to your collection or wantlist.', '/discogs', dg.account ? 'Manage' : 'Connect') : null,
+    row('Devices', 'Pair phones and other computers so they can open this diary.', '/devices', 'Devices'),
+    info ? el('p', { class: 'muted', style: 'font-size:0.88rem;margin-top:18px' }, `Fermata ${info.version}`, info.machine ? ` · diary kept on ${info.machine}` : '') : null].filter(Boolean));
+  if (info && info.machine) $('where').textContent = `These settings are kept with your diary on ${info.machine}, so they apply on every Mac and device that uses it.`;
+}
+
+(async () => {
+  try {
+    const r = await LD.api('/api/settings');
+    cur = r.settings; defaults = r.defaults; limits = r.limits;
+  } catch (e) { $('album-settings').replaceChildren(el('p', { class: 'muted' }, 'Couldn’t load settings.')); return; }
+  build(); fill(); links();
+  // Another device changed something: show it.
+  LD.on('changed', async () => {
+    try { const r = await LD.api('/api/settings'); cur = r.settings; fill(); } catch { /* keep */ }
+    links();
+  });
+})();
+});
+</script>
+</body>
+</html>

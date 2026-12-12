@@ -139,6 +139,7 @@
     ['/stats', 'Stats', 'Stats', 'M5 20v-8M12 20V5M19 20v-5'],
     ['/review', 'Heard in Roon', 'In Roon', 'M3 13h5l1.5 3h5l1.5-3h5M5.5 5h13L21 13v6H3v-6z'],
     ['/add', 'Add a Listen', 'Add', 'M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM12 8v8M8 12h8'],
+    ['/settings', 'Settings', 'Settings', 'M4 7h8M16 7h4M14 9a2 2 0 1 1 0-4 2 2 0 0 1 0 4zM4 17h4M12 17h8M10 19a2 2 0 1 1 0-4 2 2 0 0 1 0 4z'],
   ];
   function navIcon(d) {
     const ns = 'http://www.w3.org/2000/svg';
@@ -152,7 +153,7 @@
     const top = document.getElementById('top');
     if (!top) return;
     const here = location.pathname.replace(/\/$/, '') || '/';
-    const section = /^\/(album|listen|person)\//.test(here) ? '/albums' : here === '/export' ? '/stats' : here;
+    const section = /^\/(album|listen|person)\//.test(here) ? '/albums' : here === '/export' ? '/stats' : /^\/(discogs|devices)$/.test(here) ? '/settings' : here;
     top.className = 'top';
     top.replaceChildren(el('div', { class: 'bar' },
       el('a', { class: 'brand', href: '/' }, LD.fermataMark(), 'Fermata'),
@@ -204,6 +205,36 @@
         el('a', { href: a.license_url, target: '_blank', rel: 'noopener license' }, a.license), '.')));
   };
 
+  // Preferences from the Settings page (shared by every device on this diary).
+  let settingsP = null;
+  LD.settings = (fresh = false) => {
+    if (!settingsP || fresh) settingsP = LD.api('/api/settings').then(r => r.settings).catch(() => { settingsP = null; return {}; });
+    return settingsP;
+  };
+
+  // Same normalization as src/stars.js, so a star finds its track.
+  LD.trackKey = t => String(t || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  // stars: { keys: Set of track keys, toggle(title, starred) → Promise }
+  LD.starButton = function (title, stars) {
+    const b = el('button', { type: 'button', class: 'star' });
+    const show = on => {
+      b.classList.toggle('on', on);
+      b.textContent = on ? '★' : '☆';
+      b.setAttribute('aria-pressed', String(on));
+      b.title = on ? 'Starred. Click to unstar' : 'Star this track';
+      b.setAttribute('aria-label', (on ? 'Unstar ' : 'Star ') + title);
+    };
+    show(stars.keys.has(LD.trackKey(title)));
+    b.onclick = async e => {
+      e.stopPropagation();
+      const on = !b.classList.contains('on');
+      show(on); b.disabled = true;
+      try { await stars.toggle(title, on); } catch { show(!on); }
+      b.disabled = false;
+    };
+    return b;
+  };
+
   LD.renderMbInfo = function (info, opts = {}) {
     const d = opts.discogs && opts.discogs.release ? opts.discogs : null;
     const fromDiscogs = !info && d && d.info;
@@ -229,9 +260,12 @@
         if (isNow) current = t;
         const heard = opts.heard && opts.heard.has(norm(t.title));
         return el('li', { class: [isNow ? 'now' : '', heard ? 'heard' : ''].join(' ').trim() || null },
-          el('span', { class: 'n' }, t.number), el('span', { class: 't' }, t.title,
+          el('span', { class: 'n' }, t.number),
+          opts.heard ? el('span', { class: 'chk', title: heard ? 'Heard in Roon' : null, 'aria-label': heard ? 'Heard in Roon' : null }, heard ? '✓' : '') : null,
+          el('span', { class: 't' }, t.title,
             t.artist && norm(t.artist) !== norm(info.artist) ? el('span', { class: 'muted' }, ' · ' + t.artist) : null),
-          el('span', { class: 'len muted' }, t.length_ms ? LD.fmtClock(t.length_ms / 1000) : ''));
+          el('span', { class: 'len muted' }, t.length_ms ? LD.fmtClock(t.length_ms / 1000) : ''),
+          opts.stars ? LD.starButton(t.title, opts.stars) : null);
       }),
     ]));
 
