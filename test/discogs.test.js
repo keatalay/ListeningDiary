@@ -87,6 +87,27 @@ test('pressings show which ones are in the connected user\'s collection, with no
   assert.ok(!/ · 0$/.test(v.versions[0].summary), 'unknown year "0" is left out');
 });
 
+test('owned pressings of a master walk every page as the user', async () => {
+  const db = openDb(':memory:');
+  assert.equal(await dg.ownedVersions(db, 553, { app, fetchImpl: fakeFetch([]) }), null, 'not connected');
+  dg.setSetting(db, 'discogs_oauth', { token: 'at', secret: 'ats', username: 'kerem' });
+  const page = (n, mark) => {
+    const b = JSON.parse(JSON.stringify(versionsFixture));
+    b.pagination = { page: n, pages: 2, items: 2 * b.versions.length };
+    mark(b.versions);
+    return b;
+  };
+  const p1 = page(1, vs => { vs[1].stats.user.in_wantlist = 1; });
+  const p2 = page(2, vs => { vs[0].id = 999; vs[0].stats.user.in_collection = 1; });
+  const calls = [];
+  const r = await dg.ownedVersions(db, 553, { app, fetchImpl: fakeFetch([[/page=1&/, 200, p1], [/page=2&/, 200, p2]], calls) });
+  assert.equal(calls.length, 2);
+  assert.match(calls[0].url, /per_page=100/);
+  assert.deepEqual(r.collection.map(v => v.discogs_release_id), [999]);
+  assert.equal(r.wantlist.length, 1);
+  assert.equal(r.complete, true);
+});
+
 test('app credentials are trimmed of stray spaces', () => {
   const k = process.env.DISCOGS_KEY, s = process.env.DISCOGS_SECRET;
   process.env.DISCOGS_KEY = ' abc123 '; process.env.DISCOGS_SECRET = 'def456\n';

@@ -350,7 +350,7 @@
   };
 
   // "View on Discogs", and collection/wantlist buttons for a release.
-  LD.discogsActions = async function (root, { releaseId, discogsUrl }) {
+  LD.discogsActions = async function (root, { releaseId, discogsUrl, onAdded }) {
     const st = await LD.discogs();
     if (!st.configured) { root.replaceChildren(); return; }
     const kids = [];
@@ -360,7 +360,7 @@
       const want = el('button', { class: 'btn secondary small', type: 'button' }, 'Add to Wantlist');
       const act = (b, url, done) => async () => {
         b.disabled = true;
-        try { await LD.api(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ release_id: releaseId }) }); b.textContent = done; }
+        try { await LD.api(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ release_id: releaseId }) }); b.textContent = done; if (onAdded) onAdded(); }
         catch (e) { b.disabled = false; alert('Discogs: ' + e.message); }
       };
       col.onclick = act(col, '/api/discogs/collection', '✓ In Collection');

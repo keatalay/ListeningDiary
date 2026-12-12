@@ -44,6 +44,14 @@ router.get('/api/discogs/masters/:id/versions', async (req, res) => {
   } catch (e) { fail(res, e); }
 });
 
+// Which pressings of this master the connected user has (or wants).
+router.get('/api/discogs/masters/:id/mine', async (req, res) => {
+  try {
+    const r = await dg.ownedVersions(db(req), req.params.id);
+    res.json(r ? { connected: true, ...r } : { connected: false, collection: [], wantlist: [] });
+  } catch (e) { fail(res, e); }
+});
+
 router.get('/api/discogs/releases/:id', async (req, res) => {
   try {
     const r = await dg.release(req.params.id);
