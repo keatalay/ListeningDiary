@@ -244,6 +244,8 @@ function createServer(ctx) {
     app.use('/', router);
   }
 
+  // Older iPhones ask for this name when adding to the home screen.
+  app.get('/apple-touch-icon-precomposed.png', (req, res) => res.sendFile(path.join(PAGES, 'apple-touch-icon.png')));
   app.use(express.static(path.join(__dirname, '..', 'public')));
   return app;
 }

@@ -49,6 +49,10 @@ let diary = null;   // server mode: result of startApp
 let url = null;     // base URL of the diary being shown (local or remote)
 let mode = null;    // 'server' | 'client'
 let remote = null;  // client mode: { name, url }
+// Client mode: listens added while the diary Mac can't be reached wait in
+// outbox.json and are sent when it's back (src/outbox.js).
+let outbox = null;
+let offline = null; // { url, changed } of the local Add a Listen server
 // Latest status, same shape in both modes: { reachable, roon, in_progress, pending_review }
 let status = { reachable: false, roon: null, in_progress: [], pending_review: 0 };
 
@@ -62,12 +66,16 @@ function localStatus() {
   };
 }
 
+// The window's pairing cookie, so the menu (and outbox) see what the window sees.
+async function remoteHeaders() {
+  const { session } = require('electron');
+  const cookies = await session.defaultSession.cookies.get({ url: remote.url, name: 'ld_device' });
+  return cookies.length ? { Cookie: `ld_device=${cookies[0].value}` } : {};
+}
+
 async function remoteStatus() {
   try {
-    // Send the window's pairing cookie, so the menu sees what the window sees.
-    const { session } = require('electron');
-    const cookies = await session.defaultSession.cookies.get({ url: remote.url, name: 'ld_device' });
-    const headers = cookies.length ? { Cookie: `ld_device=${cookies[0].value}` } : {};
+    const headers = await remoteHeaders();
     const r = await fetch(`${remote.url}/api/status`, { headers, signal: AbortSignal.timeout(4000) });
     if (r.status === 401) return { reachable: true, unpaired: true, roon: null, in_progress: [], pending_review: 0 };
     if (!r.ok) throw new Error(r.statusText);
@@ -87,11 +95,21 @@ function olderThan(a, b) {
   return false;
 }
 
+function outboxLines() {
+  if (!outbox) return [];
+  const list = outbox.list();
+  const refused = list.filter(e => e.error).length, waiting = list.length - refused;
+  return [
+    ...(waiting ? [`${waiting} ${waiting === 1 ? 'listen' : 'listens'} saved here, waiting for ${diaryMacName()}`] : []),
+    ...(refused ? [`${refused} saved ${refused === 1 ? 'listen' : 'listens'} couldn't be added: see Add a Listen`] : []),
+  ];
+}
+
 function statusLines() {
   const lines = [];
   if (mode === 'client') {
-    if (!status.reachable) return [`Can't reach ${diaryMacName()}`, 'Make sure Fermata is running there'];
-    if (status.unpaired) return [`Not paired with ${diaryMacName()} yet`, 'Choose “Pair This Mac…” and enter the code it shows'];
+    if (!status.reachable) return [`Can't reach ${diaryMacName()}`, offline ? 'You can still add listens: they wait here until it’s back' : 'Make sure Fermata is running there', ...outboxLines()];
+    if (status.unpaired) return [`Not paired with ${diaryMacName()} yet`, 'Choose “Pair This Mac…” and enter the code it shows', ...outboxLines()];
     lines.push(`Connected to the diary on ${diaryMacName()}`);
     if (status.diaryVersion && olderThan(status.diaryVersion, app.getVersion())) {
       lines.push(`${diaryMacName()} runs ${status.diaryVersion}: update it there to get what's new`);
@@ -106,7 +124,7 @@ function statusLines() {
   else if (st.paired) lines.push(`Connected to ${st.core_name}`);
   else lines.push('Waiting for Roon: enable “Fermata” in Roon > Settings > Extensions');
   for (const p of status.in_progress || []) lines.push(`${p.playing ? '▶' : '❚❚'} ${p.album} (${p.zone_name})`);
-  return lines;
+  return [...lines, ...outboxLines()];
 }
 
 let menuOpen = false;
@@ -154,7 +172,7 @@ function buildMenu() {
     ...(pending() > 0 ? [{ label: `Heard in Roon (${pending()})…`, click: () => openWindow('/review') }] : []),
     ...((status.in_progress || []).length ? [{ label: 'Now Playing…', enabled: !!url && reachable, click: () => openWindow('/now-playing') }] : []),
     { label: 'Open Diary', enabled: !!url && reachable, click: () => openWindow('/') },
-    { label: 'Add a Listen…', enabled: !!url && reachable, click: () => openWindow('/add') },
+    { label: 'Add a Listen…', enabled: !!url && (reachable || !!offline), click: () => openWindow('/add') },
     { label: 'Settings…', enabled: !!url && reachable, click: () => openWindow('/settings') },
     { label: 'Discogs…', enabled: !!url && reachable, click: () => openWindow('/discogs') },
     ...(mode === 'client' && status.unpaired
@@ -260,7 +278,14 @@ function refreshMenu() {
 // ---- App window -----------------------------------------------------------
 
 function isOurUrl(u) {
-  try { return url && new URL(u).origin === new URL(url).origin; } catch { return false; }
+  try {
+    const o = new URL(u).origin;
+    return (url && o === new URL(url).origin) || (offline && o === new URL(offline.url).origin);
+  } catch { return false; }
+}
+// Connected Mac, diary Mac out of reach: Add a Listen comes from this Mac.
+function useOffline(pathname) {
+  return mode === 'client' && offline && (!status.reachable || status.unpaired) && /^\/add(\?|$)/.test(pathname);
 }
 
 // Discogs sign-in runs in a window of the app rather than the browser: Discogs
@@ -290,7 +315,7 @@ function savedBounds() {
 
 function openWindow(pathname = '/') {
   if (!url) return;
-  const target = url + pathname;
+  const target = (useOffline(pathname) ? offline.url : url) + pathname;
   if (win && !win.isDestroyed()) {
     if (win.webContents.getURL() !== target) win.loadURL(target);
     if (win.isMinimized()) win.restore();
@@ -316,12 +341,16 @@ function openWindow(pathname = '/') {
   win.webContents.on('will-navigate', (e, u) => { if (!isOurUrl(u)) { e.preventDefault(); shell.openExternal(u); } });
 
   win.once('ready-to-show', () => win.show());
+  // Moved on to the offline Add a Listen: don't reload away from it when the diary Mac is back.
+  win.webContents.on('did-navigate', (e, u) => { if (offline && u.startsWith(offline.url)) win.__offline = null; });
   win.webContents.on('did-fail-load', (e, code, desc, failedUrl, isMainFrame) => {
     if (!isMainFrame || code === -3) return; // -3: navigation aborted, not a failure
     const who = mode === 'client' ? remote.name : 'Fermata';
+    const addAnyway = mode === 'client' && offline
+      ? `<p><a href="${offline.url}/add" style="color:#e8805f">Add a listen anyway ›</a><br><span style="color:#9a9aa0;font-size:14px">It waits on this Mac and goes into your diary when ${diaryMacName()} is back.</span></p>` : '';
     const html = `<html><body style="background:#161617;color:#ececec;font:16px system-ui;padding:48px">
       <h2>Can't reach ${who}</h2><p style="color:#9a9aa0">Make sure Fermata is running there and that this Mac is on the same network.
-      This window will reload when it's back.</p></body></html>`;
+      This window will reload when it's back.</p>${addAnyway}</body></html>`;
     win.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(html));
     win.__offline = failedUrl;
   });
@@ -405,11 +434,56 @@ async function startServer(settings) {
   }
 }
 
+// Offline mode for this connected Mac (src/outbox.js).
+async function startOffline() {
+  try {
+    const ob = require('../src/outbox');
+    outbox = ob.createOutbox(path.join(dataDir, 'outbox.json'), { onChange: () => { if (offline) offline.changed(); refreshMenu(); } });
+    const srv = ob.createOfflineServer({
+      outbox, cacheFile: path.join(dataDir, 'offline-albums.json'), log,
+      state: () => ({ diary: diaryMacName(), reachable: status.reachable && !status.unpaired, diaryUrl: url }),
+    });
+    const { url: u } = await srv.listen(0);
+    offline = { url: u, changed: srv.changed };
+    log(`[outbox] offline Add a Listen at ${u}; ${outbox.count()} waiting`);
+  } catch (e) { log('[outbox] could not start', e); }
+}
+
+let syncing = false, cacheAt = 0;
+const CACHE_EVERY_MS = 30 * 60 * 1000;
+// The diary Mac is reachable: send what waited, and keep the copy of its albums fresh.
+async function whileConnected() {
+  if (!outbox || syncing) return;
+  syncing = true;
+  try {
+    const ob = require('../src/outbox');
+    const headers = await remoteHeaders();
+    if (outbox.list().some(e => !e.error)) {
+      const r = await ob.syncOutbox(outbox, { baseUrl: url, headers, log });
+      if (r.sent) {
+        log(`[outbox] added ${r.sent} to the diary`);
+        if (Notification.isSupported()) {
+          const n = new Notification({ title: 'Added to your diary', body: `${r.sent === 1 ? 'The listen' : `${r.sent} listens`} you saved while ${diaryMacName()} was out of reach ${r.sent === 1 ? 'is' : 'are'} in your diary now.`, silent: true });
+          n.on('click', () => openWindow('/'));
+          n.show();
+        }
+      }
+    }
+    if (Date.now() - cacheAt > CACHE_EVERY_MS) {
+      const n = await ob.refreshCache(path.join(dataDir, 'offline-albums.json'), { baseUrl: url, headers });
+      cacheAt = Date.now();
+      log(`[outbox] kept ${n} albums for searching offline`);
+    }
+  } catch (e) { log('[outbox] sync failed', e); }
+  finally { syncing = false; }
+}
+
 async function startClient(settings) {
   mode = 'client';
   remote = settings.remote;
   url = remote.url;
   log(`[app] using ${remote.name} at ${remote.url}`);
+  await startOffline();
   let failures = 0;
   const poll = async () => {
     const before = status;
@@ -431,6 +505,7 @@ async function startClient(settings) {
         const k = status.pending_review - before.pending_review;
         notifyPending(k === 1 ? 'A new album is waiting in Heard in Roon' : `${k} new albums are waiting in Heard in Roon`);
       }
+      if (!status.unpaired) whileConnected();
       // Back online: reload the window if it was showing the offline page.
       if (win && !win.isDestroyed() && win.__offline) { const u = win.__offline; win.__offline = null; win.loadURL(u.startsWith(url) ? u : url + '/'); }
     }

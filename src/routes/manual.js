@@ -146,10 +146,17 @@ function createRouter(deps = {}) {
   router.post('/api/manual-listens', (req, res, next) => {
     try {
       const db = getDb(req);
+      // client_id: a listen saved offline on another device and sent now. Sent
+      // twice (the reply got lost), it's still added once.
+      const clientId = cleanText((req.body || {}).client_id, 64);
+      if (clientId) {
+        const seen = db.prepare('SELECT id FROM listens WHERE client_id = ?').get(clientId);
+        if (seen) return res.status(200).json(db.prepare(selectListen).get(seen.id));
+      }
       const fields = readListenBody(req.body || {}, deps.now ? deps.now() : new Date());
       const id = db.transaction(() => {
         const album_id = resolveAlbum(db, req.body.album);
-        return dbApi.insertListen(db, { album_id, source: 'manual', ...fields });
+        return dbApi.insertListen(db, { album_id, source: 'manual', ...fields, ...(clientId ? { client_id: clientId } : {}) });
       })();
       res.status(201).json(db.prepare(selectListen).get(id));
     } catch (e) { next(e); }

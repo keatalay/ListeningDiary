@@ -7,6 +7,11 @@
 <meta name="theme-color" content="#161617" media="(prefers-color-scheme: dark)">
 <title>Add a Listen · Fermata</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Fermata">
 <link rel="stylesheet" href="/style.css">
 <script src="/common.js" defer></script>
 </head>
@@ -72,7 +77,7 @@
     <p class="msg" id="msg" role="status"></p>
   </form>
 
-  <h2 style="margin-top:44px">Recently Added by Hand</h2>
+  <h2 style="margin-top:44px" id="recentHead">Recently Added by Hand</h2>
   <ul class="recent" id="recent"></ul>
 </main>
 <script>
@@ -108,7 +113,7 @@ async function preselect() {
     choose({ id: a.id, title: a.title, artist: a.artist, year: a.year, artwork_url: a.artwork_url && a.artwork_url.startsWith('/art/') ? a.artwork_url + '?size=120' : a.artwork_url });
   } catch { /* album gone: just search */ }
 }
-document.addEventListener('DOMContentLoaded', () => LD.on('changed', loadRecent));
+document.addEventListener('DOMContentLoaded', () => { LD.on('changed', loadRecent); let wasOffline = false; LD.on('status', s => { if (!!s.offline !== wasOffline) { wasOffline = !!s.offline; loadRecent(); } }); });
 
 function artImg(url, cls = 'art') { return url ? `<img class="${cls}" src="${esc(url)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : `<div class="${cls}"></div>`; }
 
@@ -277,11 +282,11 @@ $('form').addEventListener('submit', async e => {
       album: albumPayload(), listened_at: listenedAt(), format: $('format').value, service: $('service').value, notes: $('notes').value,
       ...(pressing && LD.pressingFormats.has($('format').value) ? { discogs_release_id: pressing.discogs_release_id, edition: pressing.summary } : {}) }) });
     localStorage.setItem('ld.lastFormat', $('format').value);
-    $('msg').textContent = `Added ${l.album_title} by ${l.album_artist}.`;
+    $('msg').textContent = l.queued ? `Saved ${l.album_title} by ${l.album_artist} on this Mac. It goes into your diary when the diary Mac is back.` : `Added ${l.album_title} by ${l.album_artist}.`;
     $('q').value = ''; results = []; render(); $('notes').value = ''; $('time').value = '';
     ['mArtist', 'mTitle', 'mYear', 'mGenre'].forEach(id => $(id).value = '');
     setManual(false); loadRecent();
-    $('msg').append(' ', Object.assign(document.createElement('a'), { href: '/listen/' + l.id, textContent: 'Open it ›' }));
+    if (!l.queued) $('msg').append(' ', Object.assign(document.createElement('a'), { href: '/listen/' + l.id, textContent: 'Open it ›' }));
   } catch (err) { $('msg').className = 'msg err'; $('msg').textContent = 'Could not save: ' + err.message; validate(); }
 });
 
@@ -291,8 +296,13 @@ function fmtWhen(s) {
 }
 async function loadRecent() {
   const rows = await api('/api/manual-listens/recent').catch(() => []);
-  $('recent').innerHTML = rows.length ? rows.map(r => `<li>${artImg(r.artwork_url)}<div><div><a href="/album/${r.album_id}" style="color:inherit;text-decoration:none">${esc(r.album_title)}</a> <span class="meta">· ${esc(r.album_artist)}</span></div>
-    <div class="meta">${fmtWhen(r.listened_at)} · ${esc(FORMAT_LABEL[r.format] || r.format)}${r.service ? ' · ' + esc(r.service) : ''}</div></div>
+  // Offline (src/outbox.js): the listens waiting on this Mac for the diary Mac.
+  const offline = rows.some(r => r.queued) || !!(window.LD && LD.status && LD.status.offline);
+  $('recentHead').textContent = offline ? 'Waiting to Go Into Your Diary' : 'Recently Added by Hand';
+  const title = r => r.queued ? esc(r.album_title) : `<a href="/album/${r.album_id}" style="color:inherit;text-decoration:none">${esc(r.album_title)}</a>`;
+  const state = r => !r.queued ? '' : r.error ? ` · <span class="refused">Not added: ${esc(r.error)}</span>` : ' · <span class="waiting">Waiting</span>';
+  $('recent').innerHTML = rows.length ? rows.map(r => `<li>${artImg(r.artwork_url)}<div><div>${title(r)} <span class="meta">· ${esc(r.album_artist)}</span></div>
+    <div class="meta">${fmtWhen(r.listened_at)} · ${esc(FORMAT_LABEL[r.format] || r.format)}${r.service ? ' · ' + esc(r.service) : ''}${state(r)}</div></div>
     <button type="button" class="linkbtn danger" data-del="${r.id}">Delete</button></li>`).join('') : '<li class="meta">Nothing yet.</li>';
 }
 $('recent').addEventListener('click', async e => {
