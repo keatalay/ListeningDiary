@@ -16,8 +16,25 @@ const NETWORK_TIMEOUT_MS = 6000;
 const ALBUMS_EVERY_MS = 30 * 60 * 1000;
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(SHELL).then(c => c.addAll(SHELL_FILES.map(u => new Request(u, { credentials: 'same-origin' })))).catch(() => {}).then(() => self.skipWaiting()));
+  e.waitUntil(fillShell().catch(() => {}).then(() => self.skipWaiting()));
 });
+
+// Only real pages and files go in the copy: never a redirect to /pair (an
+// unpaired phone), which would leave Add a Listen showing the pairing page
+// away from home. Files missing now are filled in once the phone is paired.
+const keepable = res => res && res.ok && !res.redirected && res.type === 'basic';
+let shellComplete = false;
+async function fillShell() {
+  const cache = await caches.open(SHELL);
+  const got = await Promise.all(SHELL_FILES.map(async u => {
+    if (await cache.match(u)) return true;
+    const res = await fetch(new Request(u, { credentials: 'same-origin', redirect: 'manual' })).catch(() => null);
+    if (!keepable(res)) return false;
+    await cache.put(u, res);
+    return true;
+  }));
+  shellComplete = got.every(Boolean);
+}
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith('fermata-shell-') && k !== SHELL).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
@@ -39,12 +56,16 @@ function withOutbox(fn) {
 }
 async function tell(msg) { for (const c of await self.clients.matchAll()) c.postMessage(msg); }
 
-// ---- Network with a time limit -------------------------------------------------
-// (A race rather than an AbortSignal: a page navigation's request can't be
-// given new options.)
-function network(req) {
+// ---- Network ------------------------------------------------------------------
+// Page loads get a time limit, so a phone away from home falls back to the
+// saved Add a Listen quickly. (A race rather than an AbortSignal: a page
+// navigation's request can't be given new options.) Data calls get none: some,
+// like album details from MusicBrainz, are slow even at home, and when the
+// diary Mac is out of reach they fail quickly by themselves.
+function network(req, timeoutMs = 0) {
+  if (!timeoutMs) return fetch(req);
   let t;
-  const late = new Promise((_, reject) => { t = setTimeout(() => reject(new TypeError('timed out')), NETWORK_TIMEOUT_MS); });
+  const late = new Promise((_, reject) => { t = setTimeout(() => reject(new TypeError('timed out')), timeoutMs); });
   return Promise.race([fetch(req), late]).finally(() => clearTimeout(t));
 }
 
@@ -55,30 +76,38 @@ self.addEventListener('fetch', e => {
   if (req.method === 'POST' && url.pathname === '/api/manual-listens') return e.respondWith(addListen(req));
   if (req.method === 'DELETE' && /^\/api\/manual-listens\/ob-/.test(url.pathname)) return e.respondWith(removeQueued(url.pathname.split('/').pop()));
   if (req.method !== 'GET') return;
-  e.respondWith(get(req, url, e));
+  // Only what Add a Listen needs offline goes through here; everything else
+  // (artwork, other files) goes straight to the network as without this worker.
+  if (!(req.mode === 'navigate' || url.pathname.startsWith('/api/') || SHELL_FILES.includes(url.pathname))) return;
+  const answer = get(req, url);
+  e.respondWith(answer.then(r => r.res));
+  // Asked for now, while the event is live (Safari refuses it later): once the
+  // diary Mac has answered, send what waited and refresh the copies.
+  e.waitUntil(answer.then(r => (r.online ? connected() : null)).catch(() => {}));
 });
 
-async function get(req, url, e) {
+async function get(req, url) {
+  let res;
+  try { res = await network(req, req.mode === 'navigate' ? NETWORK_TIMEOUT_MS : 0); }
+  catch { return { res: await offline(req, url), online: false }; }
+  const online = res.ok || res.status === 304;
   try {
-    const res = await network(req);
-    // The diary Mac answered: a good moment to send what waited and refresh the copies.
-    if (res.ok || res.status === 304) e.waitUntil(connected());
-    if (res.ok) {
-      if (SHELL_FILES.includes(url.pathname)) (await caches.open(SHELL)).put(url.pathname, res.clone());
-      if (KEEP_API.includes(url.pathname)) (await caches.open(DATA)).put(url.pathname, res.clone());
-      if (url.pathname === '/api/manual-listens/recent') return withQueued(res);
+    if (keepable(res)) {
+      if (SHELL_FILES.includes(url.pathname)) await (await caches.open(SHELL)).put(url.pathname, res.clone());
+      if (KEEP_API.includes(url.pathname)) await (await caches.open(DATA)).put(url.pathname, res.clone());
+      if (url.pathname === '/api/manual-listens/recent') return { res: await withQueued(res), online };
     }
-    return res;
-  } catch {
-    return offline(req, url);
-  }
+  } catch { /* storage full or similar: the answer still goes back */ }
+  return { res, online };
 }
 
 async function offline(req, url) {
   if (req.mode === 'navigate') {
     // Add a Listen is the page that works away from home.
-    if (url.pathname !== '/add') return Response.redirect('/add', 302);
-    return (await caches.match('/add')) || new Response('Fermata is offline.', { status: 503 });
+    const add = await caches.match('/add');
+    if (!add) return notReady();
+    if (url.pathname !== '/add') return Response.redirect(new URL('/add', location.href).href, 302);
+    return add;
   }
   const p = url.pathname;
   if (p === '/api/status') {
@@ -97,6 +126,17 @@ async function offline(req, url) {
   if (kept) return kept;
   if (p.startsWith('/api/')) return json({ error: 'Not available while the diary Mac can’t be reached.' }, 503);
   return new Response('', { status: 503 });
+}
+
+// Nothing saved yet (this home screen app hasn't been opened at home since it
+// was added): say so, rather than a browser error.
+function notReady() {
+  const html = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Fermata</title><style>body{font:17px/1.5 -apple-system,system-ui,sans-serif;background:#161617;color:#ececec;margin:0;padding:64px 28px}
+p{color:#9a9aa0}button{font:inherit;color:#161617;background:#e8805f;border:0;border-radius:10px;padding:10px 18px;margin-top:8px}</style></head>
+<body><h1>Can't reach your diary</h1><p>Fermata isn't set up to work away from home on this device yet. Open it once while you're on your home network (and pair it if it asks); after that you can add listens anywhere.</p>
+<button onclick="location.reload()">Try Again</button></body></html>`;
+  return new Response(html, { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 }
 
 // ---- Search away from home ---------------------------------------------------
@@ -137,9 +177,7 @@ const row = e => ({
 async function addListen(req) {
   const body = await req.clone().json().catch(() => null);
   try {
-    const res = await network(req);
-    if (res.ok) self.setTimeout(connected, 0);
-    return res;
+    return await network(req, 15000);
   } catch {
     if (!body || !body.album || !body.format) return json({ error: 'Choose an album and a format.' }, 400);
     const a = body.album;
@@ -218,11 +256,17 @@ async function refreshAlbums() {
   await putData('/__albums', { at: Date.now(), albums });
 }
 
-let lastConnected = 0;
-async function connected() {
-  if (Date.now() - lastConnected < 5000) return;
+// At most one round at a time, and not more than every 5 seconds, except
+// while the saved copy is incomplete (e.g. just after pairing).
+let lastConnected = 0, connecting = null;
+function connected() {
+  if (connecting) return connecting;
+  if (shellComplete && Date.now() - lastConnected < 5000) return Promise.resolve();
   lastConnected = Date.now();
-  try { await sync(); await refreshAlbums(); } catch { /* try again next time */ }
+  connecting = (async () => {
+    try { await fillShell(); await sync(); await refreshAlbums(); } catch { /* try again next time */ }
+  })().finally(() => { connecting = null; });
+  return connecting;
 }
 
 self.addEventListener('message', e => { if (e.data && e.data.type === 'sync') e.waitUntil(connected()); });

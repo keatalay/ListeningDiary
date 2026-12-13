@@ -21,9 +21,19 @@ function forge() { return require('node-forge'); }
 // The names this Mac has on the network: "Kerems-Mac-mini.local", its LAN
 // addresses, localhost. HTTPS_HOSTS adds more (e.g. for Docker, where the
 // container's own name isn't the one phones use).
+// On a Mac, the Bonjour name (System Settings › General › Sharing › Local
+// hostname) is what phones resolve as name.local. os.hostname() can instead be
+// a name handed out by the router, like "mac-mini.lan".
+function bonjourName() {
+  if (process.platform !== 'darwin') return null;
+  try { return require('child_process').execFileSync('/usr/sbin/scutil', ['--get', 'LocalHostName'], { encoding: 'utf8', timeout: 2000 }).trim() || null; }
+  catch { return null; }
+}
+
 function localNames(extra = process.env.HTTPS_HOSTS) {
-  const base = os.hostname().replace(/\.local\.?$/i, '');
-  const names = new Set([`${base}.local`, base, 'localhost']);
+  const host = os.hostname().replace(/\.local\.?$/i, '');
+  const base = bonjourName() || host.replace(/\..*$/, '');
+  const names = new Set([`${base}.local`, base, host, 'localhost']);
   const ips = new Set(['127.0.0.1']);
   for (const list of Object.values(os.networkInterfaces())) {
     for (const a of list || []) if (a.family === 'IPv4' && !a.internal) ips.add(a.address);

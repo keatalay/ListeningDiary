@@ -34,16 +34,7 @@ fetch('/api/phone').then(r => r.json()).then(p => {
     return;
   }
   const url = p.https.url;
-  if (p.secure) {
-    // Already on HTTPS: the certificate is trusted.
-    $('steps').innerHTML = standalone
-      ? `<div class="done-box"><b>All set.</b> Fermata is on your home screen and works offline.</div><p><a class="btn" href="/">Open your diary</a></p>`
-      : `<div class="done-box"><b>The certificate works.</b> One step left:</div>
-         <ol class="setup-steps"><li>${ios ? 'Tap <b>Share</b> <span aria-hidden="true">⎋</span>, then <b>Add to Home Screen</b>, then <b>Add</b>.' : 'Open the browser menu and choose <b>Add to Home screen</b> (or <b>Install app</b>).'}</li>
-         <li>Open Fermata from the home screen. If it asks for a pairing code, enter one from the diary Mac (menu bar icon › <b>Pair a Device…</b>).</li></ol>
-         <p class="meta">Added Fermata to the home screen before this? Remove that icon: it uses the old address, which can't work offline.</p>`;
-    return;
-  }
+  if (p.secure) return secureSteps(p);
   const steps = ios ? `
     <li><a class="btn" href="/fermata.mobileconfig">Download the Certificate</a><br><span class="meta">Tap <b>Allow</b>, then <b>Close</b>.</span></li>
     <li>Open <b>Settings</b>. Tap <b>Profile Downloaded</b> near the top (or <b>General › VPN &amp; Device Management</b>), then <b>Install</b> and enter your passcode.</li>
@@ -58,6 +49,33 @@ fetch('/api/phone').then(r => r.json()).then(p => {
   $('steps').innerHTML = `<ol class="setup-steps">${steps}</ol>
     <p class="meta">Why a certificate? Phones only let web apps work offline over a secure connection. Your diary Mac makes its own certificate for your home network; installing it lets this phone trust that, and only that, diary. You can remove it in Settings at any time.</p>`;
 }).catch(() => { $('steps').innerHTML = '<p>Couldn’t reach the diary. Make sure this phone is on your home network.</p>'; });
+
+// On HTTPS. A page opened by tapping through a "not private" warning is HTTPS
+// too, but the phone won't run the offline part there, and the home screen
+// app can't tap through at all: registering the service worker tells them apart.
+async function secureSteps(p) {
+  let trusted = false, why = '';
+  try { await navigator.serviceWorker.register('/sw.js'); trusted = true; }
+  catch (e) { why = e && e.message ? e.message : String(e); }
+  if (!trusted) {
+    $('steps').innerHTML = `<div class="warn-box"><b>The certificate isn't trusted yet.</b> This page opened, but the phone won't let Fermata work offline, and the home screen icon won't open at all.</div>
+      <ol class="setup-steps">
+        <li>Open <b>Settings › General › About › Certificate Trust Settings</b> (at the very bottom of About).</li>
+        <li>Turn on <b>${esc(p.https.ca_name)}</b> and tap <b>Continue</b>. Not listed? Install the certificate first: <a href="/fermata.mobileconfig">download it</a>, then <b>Settings › Profile Downloaded › Install</b>.</li>
+        <li>Come back and <a href="${esc(p.https.url)}/phone">reload this page</a>.</li>
+      </ol>
+      <p class="meta">${esc(why)}</p>`;
+    return;
+  }
+  const ready = standalone && 'caches' in window && !!(await caches.match('/add').catch(() => null));
+  $('steps').innerHTML = standalone
+    ? (ready ? `<div class="done-box"><b>All set.</b> Fermata is on your home screen and works offline.</div><p><a class="btn" href="/">Open your diary</a></p>`
+      : `<div class="done-box"><b>Almost there.</b> Open your diary (pair it if it asks) and Fermata saves what it needs to work offline.</div><p><a class="btn" href="/">Open your diary</a></p>`)
+    : `<div class="done-box"><b>The certificate is trusted.</b> Two steps left:</div>
+       <ol class="setup-steps"><li>${ios ? 'Tap <b>Share</b>, then <b>Add to Home Screen</b>, then <b>Add</b>.' : 'Open the browser menu and choose <b>Add to Home screen</b> (or <b>Install app</b>).'}</li>
+       <li><b>While still at home</b>, open Fermata from the home screen and pair it with a code from the diary Mac (menu bar icon › <b>Pair a Device…</b>). The home screen app keeps its own sign-in and its own copy for offline use, separate from ${ios ? 'Safari' : 'the browser'}, so it needs this once.</li></ol>
+       <p class="meta">Added Fermata to the home screen before this? Remove that icon: it uses the old address, which can't work offline.</p>`;
+}
 </script>
 </body>
 </html>

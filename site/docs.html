@@ -132,6 +132,7 @@
   <li>In <b>Settings › General › About › Certificate Trust Settings</b>, turn on <b>Fermata on &lt;your diary Mac&gt;</b>.</li>
   <li>Back in Safari, tap <b>Continue in Safari</b>. Enter a pairing code from the diary Mac when it asks.</li>
   <li>Tap <b>Share</b>, then <b>Add to Home Screen</b>.</li>
+  <li><b>Still at home</b>, open Fermata from the new icon and pair it once more if it asks. The home screen app keeps its own sign-in and its own copy for offline use, separate from Safari, and saves that copy on this first visit.</li>
 </ol>
 <p>On Android the page offers the certificate as a file: install it under Settings › Security › <b>CA certificate</b>, then continue and choose <b>Add to Home screen</b> from Chrome's menu.</p>
 <div class="note"><p><b>Why a certificate?</b> Phones let web apps work offline only over a secure (HTTPS) connection. Your diary Mac makes its own certificate for your home network, and installing it lets your phone trust that one diary and nothing else. It's made on your Mac and never leaves your home. You can remove it at any time in Settings › General › VPN &amp; Device Management.</p></div>
@@ -195,6 +196,8 @@ docker rm -f fermata   # then run the docker run command above again</code></pre
   <dd>Make sure Fermata is running (its icon is in the menu bar) and on the same network as the Core.</dd>
   <dt>The phone says the connection isn't private, or the Fermata icon only opens at home</dt>
   <dd>The certificate isn't trusted yet: check that <b>Fermata on &lt;your diary Mac&gt;</b> is turned on in Settings › General › About › Certificate Trust Settings. Then make sure the icon opens the <code>https://…:8443</code> address: remove an older Fermata icon and add it again from that page.</dd>
+  <dt>Away from home, the phone says "Can't reach your diary"</dt>
+  <dd>Fermata hasn't been opened from the home screen icon at home yet, so it has nothing saved for offline use. Open it once on your home network, pairing if it asks.</dd>
   <dt>Listens added away from home haven't appeared</dt>
   <dd>On a phone, open Fermata while at home: that's when it sends them. On a Mac, the diary Mac has to be on and reachable. A listen the diary couldn't take shows <b>Not added</b> with the reason on the Add a Listen page.</dd>
   <dt>A connected Mac says it isn't paired</dt>
