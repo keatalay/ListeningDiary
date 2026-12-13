@@ -14,7 +14,9 @@ const PAGES = path.join(__dirname, '..', 'public');
 // ctx: { db, tracker, roon } — roon may be null (e.g. in tests or ROON_DISABLED=1)
 function createServer(ctx) {
   const app = express();
-  app.use(express.json());
+  // Photos for a listen's notes come as JSON with the image inside (src/photos.js).
+  const json = express.json(), bigJson = express.json({ limit: '25mb' });
+  app.use((req, res, next) => (/^\/api\/listens\/\d+\/photos$/.test(req.path) ? bigJson : json)(req, res, next));
   app.locals.ctx = ctx;
   app.locals.db = ctx.db;
 
@@ -59,6 +61,8 @@ function createServer(ctx) {
     if (req.method !== 'GET') res.on('finish', () => {
       if (res.statusCode >= 400) return;
       changed();
+      // A listen removed (or rejected): its photos go too.
+      if (req.method === 'DELETE' || /\/review\/reject/.test(req.path)) { try { require('./photos').sweep(ctx); } catch { /* best effort */ } }
       // A listen added by hand: look its album up in the background soon.
       if (ctx.prefetch) { const t = setTimeout(() => { try { ctx.prefetch.sweep(); } catch { /* shutting down */ } }, 2000); t.unref(); }
     });

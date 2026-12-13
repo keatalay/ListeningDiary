@@ -98,7 +98,7 @@
 
 <h2 id="albums">Albums and listens</h2>
 <p><b>Albums</b> lists everything you've listened to, sorted by most recent, most played, artist or title. An album's page shows how often and since when you've listened to it, every listen with its format and notes, and the release details, track list and credits from MusicBrainz. Click the cover for a larger version. Star (☆) your favourite tracks in an album's track list; the stars are kept with the diary.</p>
-<p>Each listen has its own page (<b>Details ›</b>). Notes save as you type, including on listens recorded from Roon. To remove a listen counted by mistake, use <b>Remove</b> on the album page or the listen page.</p>
+<p>Each listen has its own page (<b>Details ›</b>). Notes save as you type, including on listens recorded from Roon. Add pictures to a listen with <b>+ Add Photos</b> (or in <b>Add a Listen</b> before you save): a photo of the record, the liner notes, the setup. They show as small thumbnails under the note in the diary; click one to see it full size, swipe or use the arrow keys to move between them, and <b>Delete</b> to remove it. Photos are shrunk to at most 2048 pixels before they're sent. They can't be added while you're offline. To remove a listen counted by mistake, use <b>Remove</b> on the album page or the listen page.</p>
 
 <h2 id="now-playing">Now Playing</h2>
 <p>While something plays in Roon, a Now Playing card sits at the top of the diary and in the header. Its page shows the cover, the current track and how long you've been listening, along with the album's details from MusicBrainz.</p>
@@ -223,7 +223,7 @@ docker rm -f fermata   # then run the docker run command above again</code></pre
 
 <h2 id="privacy">Your data and privacy</h2>
 <div class="note"><p><b>Your diary never leaves your home.</b> Every listen, every note and everything Fermata learns about your listening is kept in one file on your diary Mac. There's no Fermata account, no Fermata server, no analytics and no tracking in the app, and your listening history is never uploaded, sold or shared with anyone, including us.</p></div>
-<p>The diary is a database in <code>~/Library/Application Support/Fermata/</code> (Macs that used Fermata when it was called Listening Diary keep <code>~/Library/Application Support/Listening Diary/</code>). Time Machine backs it up, and deleting it deletes your diary. Your other Macs and phones read it straight from the diary Mac over your home network, and only after you pair them. Listens added away from home wait on that Mac or phone until they reach the diary Mac; they're never sent anywhere else.</p>
+<p>The diary is a database in <code>~/Library/Application Support/Fermata/</code> (Macs that used Fermata when it was called Listening Diary keep <code>~/Library/Application Support/Listening Diary/</code>). Photos you add to listens are kept beside it, in its <code>photos</code> folder. Time Machine backs it up, and deleting it deletes your diary. Your other Macs and phones read it straight from the diary Mac over your home network, and only after you pair them. Listens added away from home wait on that Mac or phone until they reach the diary Mac; they're never sent anywhere else.</p>
 <p>Fermata talks to your Roon Core on your network. On the internet it only looks things up, and never sends your diary:</p>
 <ul>
   <li><b>MusicBrainz and the Cover Art Archive</b>, for album details, genres and covers. A lookup asks about one album; it doesn't include your history, your notes or who you are.</li>

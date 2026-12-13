@@ -27,6 +27,7 @@
     <input id="service" maxlength="200" placeholder="e.g. headphones, friend's turntable, late night">
     <label for="notes">Notes</label>
     <textarea id="notes" maxlength="2000" rows="6" placeholder="What stood out?"></textarea>
+    <div id="photos"></div>
     <div id="manual-fields" hidden>
       <div class="row">
         <div><label for="date">Date</label><input id="date" type="date"></div>
@@ -121,8 +122,10 @@ document.getElementById('format').addEventListener('change', () => {
   picker.setFormat($('format').value);
 });
 
+let photoStrip = null;
 function fillForm() {
   $('notes').value = l.notes || '';
+  if (!photoStrip) photoStrip = LD.photoStrip($('photos'), l.id, { editable: true });
   $('service').value = l.service || '';
   $('manual-fields').hidden = l.source !== 'manual';
   if (l.source === 'manual') {

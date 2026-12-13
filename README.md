@@ -121,6 +121,8 @@ To build the image yourself, use `docker compose up -d --build` with `docker-com
   time, Roon zone, tracks heard and notes, plus the MusicBrainz details.
 - **Heard in Roon** and **Add a Listen** as before. Each listen has its own page (click it on
   the album page) where notes can be added, including to listens recorded from Roon.
+  Photos can be added to a listen too (listen page or Add a Listen); they are resized in
+  the browser, stored in the data folder under `photos/`, and shown as thumbnails in the diary.
 - MusicBrainz details are fetched in the background as soon as an album plays or a
   listen is saved, plus a slow sweep through the library, and kept in the database. Busy
   or failed lookups are retried later (1 min, 5 min, 30 min, 2 h, 6 h). `PREFETCH=0` turns

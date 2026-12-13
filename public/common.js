@@ -484,6 +484,96 @@ window.LD.inlineNotes = function (root, listen) {
   view();
 };
 
+// ---- Photos in a listen's notes (src/photos.js) ------------------------------
+// A photo is shrunk here before it's sent: at most 2048 px for viewing and a
+// 480 px thumbnail, as JPEG. iPhones hand pages HEIC photos as JPEG already.
+window.LD.shrinkImage = async function (file, max) {
+  let src, w, h;
+  try {
+    src = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    w = src.width; h = src.height;
+  } catch {
+    src = await new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('That file isn’t a photo this browser can open.'));
+      img.src = URL.createObjectURL(file);
+    });
+    w = src.naturalWidth; h = src.naturalHeight;
+  }
+  const k = Math.min(1, max / Math.max(w, h));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+  return { dataUrl: c.toDataURL('image/jpeg', max > 1000 ? 0.85 : 0.8), width: c.width, height: c.height };
+};
+window.LD.uploadPhoto = async function (listenId, file) {
+  const LD = window.LD;
+  const [big, small] = [await LD.shrinkImage(file, 2048), await LD.shrinkImage(file, 480)];
+  return LD.api(`/api/listens/${listenId}/photos`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ image: big.dataUrl, thumb: small.dataUrl, width: big.width, height: big.height }) });
+};
+// Full size; arrows or swipes move between a listen's photos. onDelete: a
+// Delete button that calls it with the photo.
+window.LD.photoViewer = function (list, start, { onDelete } = {}) {
+  const LD = window.LD;
+  let i = start;
+  const big = LD.el('img', { alt: '' });
+  const count = LD.el('span', { class: 'pv-count' });
+  const del = onDelete ? LD.el('button', { class: 'btn secondary small', type: 'button' }, 'Delete Photo') : null;
+  const bar = LD.el('div', { class: 'pv-bar' }, count, del);
+  const box = LD.el('div', { class: 'lightbox photo-viewer', role: 'dialog', 'aria-label': 'Photo' }, big, bar);
+  const show = () => { big.src = list[i].url; count.textContent = list.length > 1 ? `${i + 1} of ${list.length}` : ''; };
+  const close = () => { box.remove(); document.removeEventListener('keydown', onKey); };
+  const step = d => { i = (i + d + list.length) % list.length; show(); };
+  const onKey = e => { if (e.key === 'Escape') close(); else if (e.key === 'ArrowRight') step(1); else if (e.key === 'ArrowLeft') step(-1); };
+  let x0 = null;
+  box.addEventListener('pointerdown', e => { x0 = e.clientX; });
+  box.addEventListener('pointerup', e => { if (x0 != null && Math.abs(e.clientX - x0) > 40 && list.length > 1) { e.stopPropagation(); step(e.clientX < x0 ? 1 : -1); x0 = null; box.__swiped = true; } });
+  box.onclick = e => { if (box.__swiped) { box.__swiped = false; return; } if (e.target === big && list.length > 1) { step(1); return; } if (!bar.contains(e.target)) close(); };
+  if (del) del.onclick = async e => {
+    e.stopPropagation();
+    if (del.textContent !== 'Confirm Delete') { del.textContent = 'Confirm Delete'; return; }
+    del.disabled = true;
+    try { await onDelete(list[i]); } catch (err) { del.disabled = false; del.textContent = 'Delete Photo'; alert(err.message); return; }
+    list.splice(i, 1);
+    if (!list.length) return close();
+    i = Math.min(i, list.length - 1); del.disabled = false; del.textContent = 'Delete Photo'; show();
+  };
+  document.addEventListener('keydown', onKey);
+  document.body.append(box);
+  show();
+};
+// A listen's photos as thumbnails, with Add Photos when editable.
+window.LD.photoStrip = function (root, listenId, { editable = false } = {}) {
+  const LD = window.LD;
+  let list = [];
+  const grid = LD.el('div', { class: 'photo-grid' });
+  const msg = LD.el('span', { class: 'meta', role: 'status' });
+  const input = LD.el('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
+  const addBtn = LD.el('button', { class: 'btn secondary small', type: 'button' }, '+ Add Photos');
+  addBtn.onclick = () => input.click();
+  input.onchange = async () => {
+    const files = [...input.files]; input.value = '';
+    for (const [k, f] of files.entries()) {
+      msg.textContent = files.length > 1 ? `Adding photo ${k + 1} of ${files.length}…` : 'Adding photo…';
+      try { await LD.uploadPhoto(listenId, f); await load(); }
+      catch (e) { msg.textContent = 'Couldn’t add that photo: ' + e.message; return; }
+    }
+    msg.textContent = '';
+  };
+  const render = () => {
+    grid.replaceChildren(...list.map((p, i) => LD.el('button', { type: 'button', class: 'photo-thumb', 'aria-label': `Photo ${i + 1}`,
+      onclick: () => LD.photoViewer(list.slice(), i, editable ? { onDelete: async ph => { await LD.api(`/api/listens/${listenId}/photos/${ph.id}`, { method: 'DELETE' }); await load(); } } : {}) },
+      LD.el('img', { src: p.thumb_url, alt: '', loading: 'lazy' }))));
+    grid.hidden = !list.length;
+  };
+  async function load() { list = await LD.api(`/api/listens/${listenId}/photos`).catch(() => list); render(); }
+  root.replaceChildren(grid, editable ? LD.el('div', { class: 'photo-actions' }, addBtn, msg, input) : null);
+  load();
+  return { reload: load };
+};
+
 // Click a cover to see it large; click anywhere or press Escape to close.
 window.LD.zoomable = function (img, url) {
   const LD = window.LD;

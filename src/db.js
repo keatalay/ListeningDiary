@@ -158,7 +158,8 @@ function listListens(db, { limit = 200, before = null, beforeId = null, after = 
   where.push(...genreWhere(genre, p));
   if (albumId != null) { p.albumId = Number(albumId); where.push('l.album_id = @albumId'); }
   where.push(...searchWhere(q, p));
-  const rows = db.prepare(`SELECT l.*, a.title AS album_title, a.artist AS album_artist, a.year, a.artwork_url, a.genres
+  const rows = db.prepare(`SELECT l.*, a.title AS album_title, a.artist AS album_artist, a.year, a.artwork_url, a.genres,
+      (SELECT json_group_array(id) FROM (SELECT id FROM listen_photos ph WHERE ph.listen_id = l.id ORDER BY id)) AS photo_ids
     FROM listens l JOIN albums a ON a.id = l.album_id
     WHERE ${where.join(' AND ')}
     ORDER BY l.listened_at ${after ? 'ASC' : 'DESC'}, l.id ${after ? 'ASC' : 'DESC'} LIMIT @limit`).all(p);

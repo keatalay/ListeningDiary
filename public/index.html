@@ -217,7 +217,7 @@ function row(l) {
         n > 1 ? el('span', { class: 'repeat', title: `Listened ${n} times this day` }, `×${n}`) : null),
       el('div', { class: 'artist' }, l.album_artist, ...genreTags(l)),
       el('div', { class: 'meta' }, meta),
-      ...l.repeats.filter(r => r.notes).map(noteLink))));
+      ...l.repeats.filter(r => r.notes || photoIds(r).length).map(noteLink))));
 }
 
 // The album's top genres; clicking one filters the diary by it.
@@ -229,11 +229,15 @@ function genreTags(l) {
 
 // A listen's note, cut to two lines; it opens that listen's page (the row
 // itself opens the album).
+const photoIds = r => { try { return JSON.parse(r.photo_ids || '[]') || []; } catch { return []; } };
 function noteLink(r) {
   const go = e => { e.preventDefault(); e.stopPropagation(); location.href = '/listen/' + r.id; };
+  const ids = photoIds(r);
   return el('div', { class: 'note-link', role: 'link', tabindex: '0', title: 'Open this listen',
     onclick: go, onkeydown: e => { if (e.key === 'Enter') go(e); } },
-    el('div', { class: 'notes clamp' }, r.notes),
+    r.notes ? el('div', { class: 'notes clamp' }, r.notes) : null,
+    ids.length ? el('div', { class: 'note-photos' }, ...ids.slice(0, 4).map(id => el('img', { src: `/photos/${id}/thumb`, alt: '', loading: 'lazy' })),
+      ids.length > 4 ? el('span', { class: 'more' }, `+${ids.length - 4}`) : null) : null,
     el('div', { class: 'note-more' }, 'Listen details ›'));
 }
 
