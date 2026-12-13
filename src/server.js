@@ -186,8 +186,10 @@ function createServer(ctx) {
     res.json({ rejected: rejectListens(ctx.db, list), pending: countPending(ctx.db) });
   });
 
-  app.get('/api/info', (req, res) => {
-    res.json({ app: 'listeningdiary', version: require('../package.json').version, machine: require('./discovery').machineName() });
+  app.get('/api/info', async (req, res) => {
+    // tailscale_url: connected Macs switch to it when the home network address doesn't answer.
+    const t = await require('./routes/tailscale').known(ctx).catch(() => ({}));
+    res.json({ app: 'listeningdiary', version: require('../package.json').version, machine: require('./discovery').machineName(), tailscale_url: t.url || null });
   });
 
   function status() {

@@ -185,6 +185,17 @@ Without the Mac app (Docker or `npm start`), get a code with `npm run pair`
 (`docker exec <container> node src/pair-cli.js`). `PAIRING=off` turns pairing off and
 leaves the diary open to everyone on the network, as before v0.6.3.
 
+### From anywhere, with Tailscale
+
+With [Tailscale](https://tailscale.com) on the diary Mac and your devices (same account), the
+Devices page offers **Turn On Tailscale Access**, which runs
+`tailscale serve --bg --https=443 http://127.0.0.1:<port>` (tailnet only, never Funnel). The diary
+is then at `https://<mac>.<tailnet>.ts.net` with a real certificate: phones skip the certificate
+install, and connected Macs switch to that address by themselves when the home network one doesn't
+answer. Requests through Serve come from 127.0.0.1 but carry Tailscale's headers, so those devices
+still pair (`src/tailscale.js`, `src/pairing.js`). `TAILSCALE_CLI` overrides where the `tailscale`
+command is looked for.
+
 ### Phones: home screen app that works offline
 
 The diary is also served over HTTPS on port 8443 with a certificate the diary Mac makes itself

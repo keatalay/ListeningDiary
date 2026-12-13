@@ -82,6 +82,9 @@ function cookieValue(req, name) {
 // From this computer itself. The Host check keeps a web page on another site
 // from reaching the diary through a hostname that resolves to 127.0.0.1.
 function isLocal(req) {
+  // Tailscale Serve (and any other proxy on this Mac) connects from 127.0.0.1
+  // on behalf of another device: that device pairs like any other.
+  if (require('./tailscale').isProxied(req)) return false;
   const a = req.socket.remoteAddress || '';
   if (!(a === '127.0.0.1' || a === '::1' || a === '::ffff:127.0.0.1')) return false;
   const host = String(req.headers.host || '').replace(/:\d+$/, '').replace(/^\[|\]$/g, '').toLowerCase();
