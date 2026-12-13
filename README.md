@@ -55,6 +55,11 @@ If the other Mac can't find it (e.g. a different subnet), choose **Advanced > Ed
 `"mode": "client"` and `"remote": { "name": "Mac mini", "url": "http://192.168.1.20:8080" }`, then
 quit and reopen.
 
+**Away from home:** a connected Mac that can't reach the diary Mac still opens **Add a Listen**
+(served by the app itself from `src/outbox.js`). Search covers a copy of the diary's albums plus
+Discogs/MusicBrainz; listens wait in `outbox.json` in the app's data folder and are sent when the
+diary Mac is reachable again. Each carries a `client_id`, so a resend never adds it twice.
+
 ### Troubleshooting network access
 
 - **Firefox/Chrome on another Mac shows “Unable to connect” but Safari works:** macOS needs to let that
@@ -180,9 +185,21 @@ Without the Mac app (Docker or `npm start`), get a code with `npm run pair`
 (`docker exec <container> node src/pair-cli.js`). `PAIRING=off` turns pairing off and
 leaves the diary open to everyone on the network, as before v0.6.3.
 
+### Phones: home screen app that works offline
+
+The diary is also served over HTTPS on port 8443 with a certificate the diary Mac makes itself
+(its own certificate authority in `<data folder>/https/`, covering `<name>.local` and its LAN
+addresses). Phones only allow offline web apps over HTTPS. Open **Devices** on the diary Mac and
+scan the QR code with the phone: `/phone` walks through installing the certificate
+(`/fermata.mobileconfig` for iPhone and iPad, `/fermata-ca.crt` for Android), trusting it,
+pairing at `https://<name>.local:8443`, and **Add to Home Screen**. A service worker
+(`public/sw.js`) then opens Add a Listen when the diary can't be reached and keeps listens on the
+phone until it can.
+
 ## Other settings
 
-`ROON_CORE` (Core address; empty = auto-discovery), `PORT` (8080), `DB_PATH`, `ROON_CONFIG_DIR`, `ROON_DISABLED=1` (web UI only), `PAIRING=off`.
+`ROON_CORE` (Core address; empty = auto-discovery), `PORT` (8080), `DB_PATH`, `ROON_CONFIG_DIR`, `ROON_DISABLED=1` (web UI only), `PAIRING=off`,
+`HTTPS_PORT` (8443; `off` disables HTTPS), `HTTPS_HOSTS` (extra names/addresses for the certificate, e.g. in Docker).
 
 ## Development
 
