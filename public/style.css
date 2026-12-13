@@ -206,7 +206,7 @@ textarea { min-height: 72px; resize: vertical; }
 .msg { margin-top: 12px; min-height: 1.4em; } .msg.err { color: var(--err); }
 .add-form .btn.block { margin-top: 24px; }
 .recent li { display: flex; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
-.recent li > div { flex: 1; }
+.recent li > div:not(.art) { flex: 1; }
 .hidden { display: none !important; }
 .history a.when { color: var(--fg); text-decoration: none; }
 .history a.when:hover { color: var(--accent); }
@@ -509,3 +509,22 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   .settings .saved { bottom: calc(var(--tabbar) + 14px); }
 }
 .setting .default { font-style: normal; color: var(--accent); }
+
+/* Back button, only in the app opened from a phone's home screen (common.js). */
+.back-btn { background: none; border: 0; color: var(--accent); font: inherit; font-size: 28px; line-height: 1; padding: 0 6px 4px 0; margin-right: -10px; cursor: pointer; }
+
+/* Offline mode on a connected Mac: only Add a Listen works (src/outbox.js). */
+.offline-banner { max-width: min(var(--wide), calc(100% - 40px)); margin: 12px auto 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--fg) 5%, transparent); font-size: 14px; }
+.offline-banner a { white-space: nowrap; }
+.offline .top nav a:not([href="/add"]), .offline .np-pill { display: none; }
+@media (max-width: 700px) { .offline-banner { max-width: none; margin: 10px 16px 0; } }
+.recent .waiting { color: var(--muted); }
+.recent .refused { color: var(--err); }
+
+/* Setting up a phone (/phone, and the Devices page). */
+main.phone-setup { max-width: 520px; padding-top: 48px; }
+.setup-steps { padding-left: 1.3em; margin: 20px 0; display: grid; gap: 16px; line-height: 1.5; }
+.setup-steps .btn { margin: 4px 0; }
+.done-box { margin: 20px 0 8px; padding: 12px 14px; border-radius: 10px; background: var(--accent-soft); }
+.phone-qr { display: flex; gap: 18px; align-items: center; margin-top: 12px; }
+.phone-qr img { width: 132px; height: 132px; background: #fff; border-radius: 8px; padding: 6px; flex: none; }

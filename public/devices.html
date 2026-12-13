@@ -7,6 +7,11 @@
 <meta name="theme-color" content="#161617" media="(prefers-color-scheme: dark)">
 <title>Devices · Fermata</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Fermata">
 <link rel="stylesheet" href="/style.css">
 <script src="/common.js" defer></script>
 </head>
@@ -16,6 +21,13 @@
   <h1 style="margin-top:24px">Devices</h1>
   <p class="muted lede">Other computers and phones on your network need to pair before they can open this diary. Show a code here, then enter it on the other device when it asks.</p>
   <div id="codeBox" style="margin-top:24px"></div>
+  <section id="phoneBox" hidden>
+    <h2 style="margin-top:32px">Fermata on your phone</h2>
+    <div class="phone-qr">
+      <img id="phoneQr" alt="QR code for setting up a phone">
+      <p class="meta">Point your phone's camera at the code, or open <a id="phoneLink"></a> on the phone. It walks you through putting Fermata on the home screen, so you can add listens away from home too.</p>
+    </div>
+  </section>
   <h2 style="margin-top:32px">Paired devices</h2>
   <ul class="devices" id="list"><li class="muted">Loading…</li></ul>
 </main>
@@ -73,6 +85,13 @@ LD.on('changed', async () => {
 });
 showButton();
 load();
+// Phone setup, when this diary serves HTTPS (src/tls.js).
+LD.api('/api/phone').then(p => {
+  if (!p.https || !p.setup_url) return;
+  $('phoneQr').src = '/api/phone/qr.svg';
+  $('phoneLink').href = p.setup_url; $('phoneLink').textContent = p.setup_url.replace(/^http:\/\//, '');
+  $('phoneBox').hidden = false;
+}).catch(() => {});
 });
 </script>
 </body>

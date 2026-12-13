@@ -21,8 +21,9 @@ function startApp({ dataDir, port, roonCore, roonDisabled = false, advertise = p
   port = Number(port || process.env.PORT || 8080);
 
   return new Promise((resolve, reject) => {
-    const ctx = { db, tracker, roon };
-    const server = createServer(ctx).listen(port);
+    const ctx = { db, tracker, roon, port };
+    const web = createServer(ctx);
+    const server = web.listen(port);
     server.once('error', reject);
     server.once('listening', () => {
       log(`[web] Fermata on http://localhost:${port}`);
@@ -42,6 +43,7 @@ function startApp({ dataDir, port, roonCore, roonDisabled = false, advertise = p
         catch (e) { log('[credits] backfill failed', e.message); }
       }, 1000);
       if (bf.unref) bf.unref();
+      const secure = startHttps({ web, ctx, dataDir: dataDir || (dbPath && dbPath !== ':memory:' ? path.dirname(dbPath) : null), log });
       if (advertise) {
         try { ad = require('./discovery').advertise({ port, version: require('../package.json').version, log }); }
         catch (e) { log('[discovery] could not announce', e.message); }
@@ -56,11 +58,31 @@ function startApp({ dataDir, port, roonCore, roonDisabled = false, advertise = p
           if (ad) ad.stop().catch(() => {});
           if (ctx.prefetch) ctx.prefetch.stop();
           server.close();
+          if (secure) { secure.close(); secure.closeAllConnections(); }
           db.close();
         },
       });
     });
   });
+}
+
+// The same diary over HTTPS (default port 8443), for phones: see src/tls.js.
+// HTTPS_PORT=off turns it off. Problems here never stop the diary itself.
+function startHttps({ web, ctx, dataDir, log }) {
+  const setting = process.env.HTTPS_PORT;
+  if (!dataDir || /^(off|0|false|no)$/i.test(setting || '')) return null;
+  const httpsPort = Number(setting) || 8443;
+  try {
+    const tls = require('./tls');
+    const certs = tls.ensureCerts(path.join(dataDir, 'https'), { log });
+    const secure = require('https').createServer({ key: certs.key, cert: certs.cert }, web);
+    secure.on('error', e => { ctx.https = null; log(`[https] not available on port ${httpsPort}: ${e.code || e.message}`); });
+    secure.listen(httpsPort, () => {
+      ctx.https = { port: httpsPort, host: certs.primary, caName: certs.caName, caFingerprint: certs.caFingerprint, caDer: certs.caDer };
+      log(`[https] Fermata on https://${certs.primary}:${httpsPort}`);
+    });
+    return secure;
+  } catch (e) { log('[https] could not start', e.message); return null; }
 }
 
 module.exports = { startApp };

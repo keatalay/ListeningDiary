@@ -91,7 +91,12 @@ function isLocal(req) {
 // Pages and calls anyone on the network may reach: the pairing page and what it
 // needs, the app's identity for discovery, and the Discogs sign-in return (it
 // checks its own one-time token, and opens in a browser that may not be paired).
-const OPEN = new Set(['/pair', '/api/pair', '/api/info', '/style.css', '/favicon.ico', '/favicon.svg', '/discogs/callback']);
+// The home screen icon and web app manifest too: phones fetch them without the
+// pairing cookie.
+const OPEN = new Set(['/pair', '/api/pair', '/api/info', '/style.css', '/favicon.ico', '/favicon.svg', '/discogs/callback',
+  '/manifest.webmanifest', '/apple-touch-icon.png', '/apple-touch-icon-precomposed.png', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-maskable-512.png',
+  // Setting up a phone (src/routes/phone.js): it pairs afterwards, over HTTPS.
+  '/phone', '/api/phone', '/fermata.mobileconfig', '/fermata-ca.crt', '/sw.js']);
 
 function guard(req, res, next) {
   if (!enabled() || OPEN.has(req.path)) return next();

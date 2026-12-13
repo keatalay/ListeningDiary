@@ -117,7 +117,8 @@
     const es = new EventSource('/api/events');
     es.addEventListener('changed', e => {
       const d = JSON.parse(e.data);
-      if (LD.status) { LD.status.pending_review = d.pending_review; updateHeader(LD.status); }
+      if (LD.status && LD.status.offline) { LD.status.offline.queued = d.queued; updateHeader(LD.status); }
+      else if (LD.status) { LD.status.pending_review = d.pending_review; updateHeader(LD.status); }
       fire('changed', d);
     });
     es.addEventListener('nowplaying', e => {
@@ -155,7 +156,13 @@
     const here = location.pathname.replace(/\/$/, '') || '/';
     const section = /^\/(album|listen|person)\//.test(here) ? '/albums' : here === '/export' ? '/stats' : /^\/(discogs|devices)$/.test(here) ? '/settings' : here;
     top.className = 'top';
+    // Opened from a phone's home screen there's no browser Back button: pages
+    // below a tab (an album, a listen, a person…) get one in the header.
+    const standalone = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+    const back = standalone && section !== here && history.length > 1
+      ? el('button', { class: 'back-btn', type: 'button', 'aria-label': 'Back', onclick: () => history.back() }, '‹') : null;
     top.replaceChildren(el('div', { class: 'bar' },
+      back,
       el('a', { class: 'brand', href: '/' }, LD.fermataMark(), 'Fermata'),
       // On a phone the nav becomes a tab bar along the bottom of the screen (style.css).
       el('nav', { 'aria-label': 'Main' }, ...PAGES.map(([href, label, short, icon]) => el('a', { href, 'aria-current': section === href ? 'page' : null },
@@ -163,7 +170,23 @@
         href === '/review' ? el('span', { class: 'count', id: 'nav-count', hidden: true }) : null))),
       el('a', { class: 'np-pill', id: 'np-pill', href: '/now-playing', hidden: true })));
   }
+  // Offline (a connected Mac that can't reach the diary Mac): only Add a
+  // Listen works, and listens wait on this Mac until the diary Mac is back.
+  function showOffline(o) {
+    document.documentElement.classList.add('offline');
+    let b = document.getElementById('offline-banner');
+    if (!b) {
+      b = el('div', { class: 'offline-banner', id: 'offline-banner', role: 'status' });
+      const top = document.getElementById('top');
+      if (top) top.after(b); else document.body.prepend(b);
+    }
+    const waiting = o.queued ? ` ${LD.plural(o.queued, 'listen')} waiting.` : '';
+    b.replaceChildren(o.reachable
+      ? el('span', {}, `${o.diary} is back. Listens saved here are being added to your diary.${waiting} `, o.diary_url ? el('a', { href: o.diary_url + '/' }, 'Open your diary ›') : null)
+      : el('span', {}, el('strong', {}, 'Offline. '), `Can't reach ${o.diary}. Listens you add are kept on ${o.device || 'this device'} and added to your diary when it's back.${waiting}`));
+  }
   function updateHeader(s) {
+    if (s.offline) showOffline(s.offline);
     const c = document.getElementById('nav-count');
     if (c) { c.textContent = s.pending_review; c.hidden = !s.pending_review; }
     const pill = document.getElementById('np-pill');
@@ -180,12 +203,29 @@
     }
   }
 
+  // Offline mode for phones (public/sw.js). Browsers allow it on HTTPS only,
+  // which is how phones open the diary once set up (/phone).
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('/sw.js').catch(e => console.warn('offline mode unavailable', e));
+    navigator.serviceWorker.addEventListener('message', e => {
+      if (e.data && e.data.type === 'outbox') { fire('changed', {}); refreshStatus(); }
+    });
+    const nudge = () => navigator.serviceWorker.ready.then(r => r.active && r.active.postMessage({ type: 'sync' }));
+    nudge();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) nudge(); });
+    window.addEventListener('online', nudge);
+  }
+  // Back online: drop the offline look.
+  LD.on('status', s => { if (!s.offline) { document.documentElement.classList.remove('offline'); const b = document.getElementById('offline-banner'); if (b) b.remove(); } });
+
   renderHeader();
   connect();
   refreshStatus();
   // Fallback for when the event stream isn't getting through (it reconnects
   // by itself; this just keeps the header honest).
-  setInterval(refreshStatus, 60000);
+  setInterval(() => { if (!LD.status || !LD.status.offline) refreshStatus(); }, 60000);
+  // Offline: check more often, to say so when the diary Mac is back.
+  setInterval(() => { if (LD.status && LD.status.offline) refreshStatus(); }, 5000);
 
   // ---- MusicBrainz details (album and Now Playing pages) ------------------------
   // info: from /api/albums/:id/info. opts.track: current track title to highlight.

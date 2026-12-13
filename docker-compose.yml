@@ -5,6 +5,8 @@ services:
     restart: unless-stopped
     ports:
       - "8080:8080"
+      # HTTPS for phones (home screen app that works offline); see the docs.
+      - "8443:8443"
     volumes:
       - ./data:/data
     environment:
@@ -12,6 +14,9 @@ services:
       # Leave empty only when using host networking below.
       - ROON_CORE=${ROON_CORE:-}
       - PORT=8080
+      # Names phones use to reach this machine, for the HTTPS certificate
+      # (the container can't see them itself), e.g. nas.local,192.168.1.20
+      - HTTPS_HOSTS=${HTTPS_HOSTS:-}
       # What counts as an album listen (defaults shown):
       # - MIN_TRACKS=3
       # - MIN_TRACK_SECONDS=30

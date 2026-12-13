@@ -244,6 +244,13 @@ function createServer(ctx) {
     app.use('/', router);
   }
 
+  // The phone's offline mode, stamped with the version so phones pick up updates.
+  app.get('/sw.js', (req, res) => {
+    const src = fs.readFileSync(path.join(PAGES, 'sw.js'), 'utf8').replace('__VERSION__', require('../package.json').version);
+    res.set({ 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', 'Service-Worker-Allowed': '/' }).send(src);
+  });
+  // Older iPhones ask for this name when adding to the home screen.
+  app.get('/apple-touch-icon-precomposed.png', (req, res) => res.sendFile(path.join(PAGES, 'apple-touch-icon.png')));
   app.use(express.static(path.join(__dirname, '..', 'public')));
   return app;
 }
