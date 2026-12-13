@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#161617" media="(prefers-color-scheme: dark)">
+<title>Fermata on Your Phone</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Fermata">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<!-- Open to unpaired devices (src/pairing.js), so no common.js here: it would send them to pairing. -->
+<main class="phone-setup">
+  <h1>Fermata on Your Phone</h1>
+  <p class="muted lede">Put Fermata on your home screen. It opens your diary at home, and away from home you can still add listens: they wait on the phone and go into your diary when you're back.</p>
+  <div id="steps"><p class="muted">Loading…</p></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const android = /Android/.test(navigator.userAgent);
+const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+
+fetch('/api/phone').then(r => r.json()).then(p => {
+  if (!p.https) {
+    $('steps').innerHTML = `<p>HTTPS is turned off on this diary, so the phone app can't work offline. You can still add Fermata to your home screen: tap <b>Share › Add to Home Screen</b>.</p>`;
+    return;
+  }
+  const url = p.https.url;
+  if (p.secure) {
+    // Already on HTTPS: the certificate is trusted.
+    $('steps').innerHTML = standalone
+      ? `<div class="done-box"><b>All set.</b> Fermata is on your home screen and works offline.</div><p><a class="btn" href="/">Open your diary</a></p>`
+      : `<div class="done-box"><b>The certificate works.</b> One step left:</div>
+         <ol class="setup-steps"><li>${ios ? 'Tap <b>Share</b> <span aria-hidden="true">⎋</span>, then <b>Add to Home Screen</b>, then <b>Add</b>.' : 'Open the browser menu and choose <b>Add to Home screen</b> (or <b>Install app</b>).'}</li>
+         <li>Open Fermata from the home screen. If it asks for a pairing code, enter one from the diary Mac (menu bar icon › <b>Pair a Device…</b>).</li></ol>
+         <p class="meta">Added Fermata to the home screen before this? Remove that icon: it uses the old address, which can't work offline.</p>`;
+    return;
+  }
+  const steps = ios ? `
+    <li><a class="btn" href="/fermata.mobileconfig">Download the Certificate</a><br><span class="meta">Tap <b>Allow</b>, then <b>Close</b>.</span></li>
+    <li>Open <b>Settings</b>. Tap <b>Profile Downloaded</b> near the top (or <b>General › VPN &amp; Device Management</b>), then <b>Install</b> and enter your passcode.</li>
+    <li>In <b>Settings › General › About › Certificate Trust Settings</b>, turn on <b>${esc(p.https.ca_name)}</b>.</li>
+    <li><a class="btn" href="${esc(url)}/phone">Continue in Safari</a><br><span class="meta">Opens ${esc(url)}, then shows the last step.</span></li>`
+    : android ? `
+    <li><a class="btn" href="/fermata-ca.crt">Download the Certificate</a></li>
+    <li>Open <b>Settings</b>, search for <b>CA certificate</b>, choose <b>Install anyway</b> and pick <b>fermata-ca.crt</b> from Downloads.</li>
+    <li><a class="btn" href="${esc(url)}/phone">Continue</a><br><span class="meta">Opens ${esc(url)}, then shows the last step.</span></li>`
+    : `
+    <li>Open this page on your phone: point its camera at the code on the diary Mac's <b>Devices</b> page, or go to <b>${esc(p.setup_url || location.origin + '/phone')}</b>.</li>`;
+  $('steps').innerHTML = `<ol class="setup-steps">${steps}</ol>
+    <p class="meta">Why a certificate? Phones only let web apps work offline over a secure connection. Your diary Mac makes its own certificate for your home network; installing it lets this phone trust that, and only that, diary. You can remove it in Settings at any time.</p>`;
+}).catch(() => { $('steps').innerHTML = '<p>Couldn’t reach the diary. Make sure this phone is on your home network.</p>'; });
+</script>
+</body>
+</html>

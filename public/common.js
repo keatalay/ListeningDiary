@@ -183,7 +183,7 @@
     const waiting = o.queued ? ` ${LD.plural(o.queued, 'listen')} waiting.` : '';
     b.replaceChildren(o.reachable
       ? el('span', {}, `${o.diary} is back. Listens saved here are being added to your diary.${waiting} `, o.diary_url ? el('a', { href: o.diary_url + '/' }, 'Open your diary ›') : null)
-      : el('span', {}, el('strong', {}, 'Offline. '), `Can't reach ${o.diary}. Listens you add are kept on this Mac and added to your diary when it's back.${waiting}`));
+      : el('span', {}, el('strong', {}, 'Offline. '), `Can't reach ${o.diary}. Listens you add are kept on ${o.device || 'this device'} and added to your diary when it's back.${waiting}`));
   }
   function updateHeader(s) {
     if (s.offline) showOffline(s.offline);
@@ -202,6 +202,21 @@
       }
     }
   }
+
+  // Offline mode for phones (public/sw.js). Browsers allow it on HTTPS only,
+  // which is how phones open the diary once set up (/phone).
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('/sw.js').catch(e => console.warn('offline mode unavailable', e));
+    navigator.serviceWorker.addEventListener('message', e => {
+      if (e.data && e.data.type === 'outbox') { fire('changed', {}); refreshStatus(); }
+    });
+    const nudge = () => navigator.serviceWorker.ready.then(r => r.active && r.active.postMessage({ type: 'sync' }));
+    nudge();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) nudge(); });
+    window.addEventListener('online', nudge);
+  }
+  // Back online: drop the offline look.
+  LD.on('status', s => { if (!s.offline) { document.documentElement.classList.remove('offline'); const b = document.getElementById('offline-banner'); if (b) b.remove(); } });
 
   renderHeader();
   connect();

@@ -25,5 +25,5 @@ COPY src ./src
 COPY public ./public
 ENV NODE_ENV=production DB_PATH=/data/listeningdiary.db ROON_CONFIG_DIR=/data PORT=8080
 VOLUME /data
-EXPOSE 8080
+EXPOSE 8080 8443
 CMD ["node", "src/index.js"]

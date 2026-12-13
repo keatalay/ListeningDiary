@@ -138,3 +138,33 @@ test('home screen icon and manifest are served without pairing', async () => {
     }
   });
 });
+
+test('phones: HTTPS certificate, setup profile and service worker', async () => {
+  const tls = require('../src/tls');
+  const dir = tmp();
+  const names = { names: ['diary.local', 'diary', 'localhost'], ips: ['127.0.0.1', '192.168.50.130'], primary: 'diary.local' };
+  const c = tls.ensureCerts(dir, { names });
+  const d = tls.describe(c.cert);
+  assert.deepEqual(d.names, names.names);
+  assert.deepEqual(d.ips, names.ips);
+  assert.ok(d.validTo - Date.now() < 825 * 24 * 3600e3, 'Apple accepts at most 825 days');
+  const crypto = require('crypto');
+  assert.ok(new crypto.X509Certificate(c.cert).verify(new crypto.X509Certificate(c.caCert).publicKey));
+  // Reused while it fits; made again (same authority) when the address changes.
+  assert.equal(tls.ensureCerts(dir, { names }).cert, c.cert);
+  const moved = tls.ensureCerts(dir, { names: { ...names, ips: ['127.0.0.1', '192.168.50.131'] } });
+  assert.notEqual(moved.cert, c.cert);
+  assert.equal(moved.caCert, c.caCert);
+  const profile = tls.mobileconfig(c);
+  assert.match(profile, /<string>com\.apple\.security\.root<\/string>/);
+  assert.ok(profile.includes(Buffer.from(c.caDer).toString('base64').slice(0, 64)));
+
+  await diary(async ({ base }) => {
+    const sw = await fetch(base + '/sw.js');
+    assert.equal(sw.status, 200);
+    assert.match(await sw.text(), new RegExp(`fermata-shell-' \\+ VERSION|const VERSION = '${require('../package.json').version.replace(/\./g, '\\.')}'`));
+    // Without HTTPS running (tests), the phone page says so rather than failing.
+    assert.deepEqual((await j(base + '/api/phone')).body, { secure: false, https: null, setup_url: null });
+    assert.equal((await fetch(base + '/fermata.mobileconfig')).status, 404);
+  });
+});

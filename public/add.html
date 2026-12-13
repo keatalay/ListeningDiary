@@ -282,7 +282,7 @@ $('form').addEventListener('submit', async e => {
       album: albumPayload(), listened_at: listenedAt(), format: $('format').value, service: $('service').value, notes: $('notes').value,
       ...(pressing && LD.pressingFormats.has($('format').value) ? { discogs_release_id: pressing.discogs_release_id, edition: pressing.summary } : {}) }) });
     localStorage.setItem('ld.lastFormat', $('format').value);
-    $('msg').textContent = l.queued ? `Saved ${l.album_title} by ${l.album_artist} on this Mac. It goes into your diary when the diary Mac is back.` : `Added ${l.album_title} by ${l.album_artist}.`;
+    $('msg').textContent = l.queued ? `Saved ${l.album_title} by ${l.album_artist} on ${(window.LD && LD.status && LD.status.offline && LD.status.offline.device) || 'this device'}. It goes into your diary when the diary Mac is back.` : `Added ${l.album_title} by ${l.album_artist}.`;
     $('q').value = ''; results = []; render(); $('notes').value = ''; $('time').value = '';
     ['mArtist', 'mTitle', 'mYear', 'mGenre'].forEach(id => $(id).value = '');
     setManual(false); loadRecent();

@@ -106,7 +106,7 @@ function createOfflineServer({ outbox, cacheFile, publicDir = path.join(__dirnam
   app.get('/api/status', (req, res) => {
     const s = state();
     res.json({ pending_review: 0, roon: null, now_playing: [], in_progress: [],
-      offline: { diary: s.diary || 'the diary Mac', reachable: !!s.reachable, diary_url: s.reachable ? s.diaryUrl : null, queued: outbox.count() } });
+      offline: { diary: s.diary || 'the diary Mac', device: 'this Mac', reachable: !!s.reachable, diary_url: s.reachable ? s.diaryUrl : null, queued: outbox.count() } });
   });
   app.get('/api/formats', (req, res) => res.json(FORMATS));
   app.get('/api/genres', (req, res) => res.json(cache().genres || []));
