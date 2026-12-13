@@ -529,3 +529,8 @@ main.phone-setup { max-width: 520px; padding-top: 48px; }
 .phone-qr { display: flex; gap: 18px; align-items: center; margin-top: 12px; }
 .phone-qr img { width: 132px; height: 132px; background: #fff; border-radius: 8px; padding: 6px; flex: none; }
 .warn-box { margin: 20px 0 8px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--err); }
+
+.checks { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 10px; }
+.checks li { display: flex; gap: 10px; align-items: baseline; }
+.checks .mark { width: 1.2em; flex: none; text-align: center; color: var(--muted); font-weight: 700; }
+.checks .ok .mark { color: #3fa56b; } .checks .bad .mark { color: var(--err); }

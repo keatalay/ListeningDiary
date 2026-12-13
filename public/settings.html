@@ -115,6 +115,7 @@ async function links() {
   $('links').replaceChildren(...[
     dg.configured ? row('Discogs', dg.account ? `Connected as ${dg.account.username}.` : 'Not connected. Connect to add records to your collection or wantlist.', '/discogs', dg.account ? 'Manage' : 'Connect') : null,
     row('Devices', 'Pair phones and other computers so they can open this diary.', '/devices', 'Devices'),
+    row('Fermata on your phone', 'Put Fermata on the home screen to add listens away from home, and check that offline mode is ready.', '/phone', 'Phone Setup'),
     info ? el('p', { class: 'muted', style: 'font-size:0.88rem;margin-top:18px' }, `Fermata ${info.version}`, info.machine ? ` · diary kept on ${info.machine}` : '') : null].filter(Boolean));
   if (info && info.machine) $('where').textContent = `These settings are kept with your diary on ${info.machine}, so they apply on every Mac and device that uses it.`;
 }
