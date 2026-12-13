@@ -37,6 +37,8 @@
   <a href="#now-playing">Now Playing</a>
   <a href="#discogs">Discogs</a>
   <a href="#macs">More than one Mac</a>
+  <a href="#phone">On your phone</a>
+  <a href="#offline">Away from home on a Mac</a>
   <a href="#nucleus">Roon Nucleus or ROCK</a>
   <a href="#counting">What counts as a listen</a>
   <a href="#updates">Updates</a>
@@ -116,10 +118,34 @@
   <li>On the diary Mac, choose <b>Pair a Device…</b> from the menu bar icon and click <b>Show a Pairing Code</b>.</li>
   <li>Enter the 6-digit code on the other Mac when it asks. The code works once and lasts 10 minutes.</li>
 </ol>
-<p>Phones, tablets and other computers can use the diary in a browser too: open <code>http://&lt;diary-mac-name&gt;.local:8080</code> and pair the same way. Paired devices are listed on the <b>Devices</b> page, where you can remove one.</p>
-<p id="phone"><b>Fermata on your phone's home screen.</b> On the diary Mac, open <b>Devices</b> (menu bar icon › <b>Pair a Device…</b>) and point your phone's camera at the code under <b>Fermata on your phone</b>. The page it opens walks you through it: install the diary's certificate once (Settings › Profile Downloaded › Install, then turn it on in Settings › General › About › Certificate Trust Settings), open the diary at its <code>https://…:8443</code> address, pair, and tap <b>Share › Add to Home Screen</b>. Then Fermata opens like an app, and away from home you can still add listens: they wait on the phone and go into your diary the next time you open Fermata at home. The certificate is made by your diary Mac for your home network only; phones need it because they allow offline web apps over secure connections only. (Android: the page offers the certificate as a file to install under Settings › Security.)</p>
-<p id="offline"><b>When the diary Mac is out of reach.</b> On a connected Mac (a laptop away from home, or with the diary Mac asleep), <b>Add a Listen</b> still works: search finds the albums already in your diary and, with internet, Discogs or MusicBrainz. Listens wait on that Mac, the menu shows how many, and they go into your diary by themselves once the diary Mac is reachable again. Picking a pressing needs the diary Mac, so add it from the listen's page afterwards.</p>
+<p>Phones, tablets and other computers can use the diary in a browser too: open <code>http://&lt;diary-mac-name&gt;.local:8080</code> and pair the same way, or put Fermata on your phone's home screen (see <a href="#phone">On your phone</a>). Paired devices are listed on the <b>Devices</b> page, where you can remove one.</p>
+<p>A connected Mac can still add listens when it can't reach the diary Mac; see <a href="#offline">Away from home</a>.</p>
 <p>To switch roles later, use <b>Advanced › Connect to a Different Diary Mac…</b> or <b>Make This Mac a Diary Mac…</b>.</p>
+
+<h2 id="phone">On your phone</h2>
+<p>Fermata can sit on your phone's home screen and open like an app. At home it shows your whole diary. Away from home it opens <b>Add a Listen</b>, so you can log the record you heard at a friend's or the album you played in the car. The listen waits on the phone and goes into your diary the next time you open Fermata at home.</p>
+<p>Set it up once, on the phone, while it's on your home network:</p>
+<ol>
+  <li>On the diary Mac, choose <b>Pair a Device…</b> from the menu bar icon. Under <b>Fermata on your phone</b>, point the phone's camera at the code (or open the address shown there on the phone).</li>
+  <li>Tap <b>Download the Certificate</b>, then <b>Allow</b>.</li>
+  <li>Open <b>Settings</b> and tap <b>Profile Downloaded</b> near the top (or <b>General › VPN &amp; Device Management</b>), then <b>Install</b>.</li>
+  <li>In <b>Settings › General › About › Certificate Trust Settings</b>, turn on <b>Fermata on &lt;your diary Mac&gt;</b>.</li>
+  <li>Back in Safari, tap <b>Continue in Safari</b>. Enter a pairing code from the diary Mac when it asks.</li>
+  <li>Tap <b>Share</b>, then <b>Add to Home Screen</b>.</li>
+  <li><b>Still at home</b>, open Fermata from the new icon and pair it once more if it asks. The home screen app keeps its own sign-in and its own copy for offline use, separate from Safari, and saves that copy on this first visit.</li>
+</ol>
+<p>On Android the page offers the certificate as a file: install it under Settings › Security › <b>CA certificate</b>, then continue and choose <b>Add to Home screen</b> from Chrome's menu.</p>
+<div class="note"><p><b>Why a certificate?</b> Phones let web apps work offline only over a secure (HTTPS) connection. Your diary Mac makes its own certificate for your home network, and installing it lets your phone trust that one diary and nothing else. It's made on your Mac and never leaves your home. You can remove it at any time in Settings › General › VPN &amp; Device Management.</p></div>
+<p>Away from home, search finds the albums already in your diary and, with internet, albums on MusicBrainz. Picking a pressing needs the diary Mac, so add it from the listen's page later. Listens you've saved but that haven't gone in yet are listed under <b>Waiting to Go Into Your Diary</b> on the Add a Listen page, where you can delete one.</p>
+
+<h2 id="offline">Away from home on a Mac</h2>
+<p>A connected Mac keeps working when it can't reach the diary Mac, for example a laptop on the road or with the diary Mac asleep. Its menu says so, and <b>Add a Listen…</b> still opens:</p>
+<ul>
+  <li>Search finds the albums already in your diary (the Mac keeps a copy while it's connected) and, with internet, Discogs or MusicBrainz.</li>
+  <li>Listens wait on that Mac. The menu shows how many are waiting, and Add a Listen lists them, where you can delete one.</li>
+  <li>When the diary Mac is reachable again, they go into your diary by themselves and a notification tells you. A listen is never added twice, even if the connection drops while it's being sent.</li>
+</ul>
+<p>Picking a pressing and identifying an album via Discogs need the diary Mac; do those from the listen's page afterwards.</p>
 
 <h2 id="nucleus">Using a Roon Nucleus or ROCK</h2>
 <p>A Nucleus, or a NUC running ROCK, can't run extensions, so Fermata can't be installed on it. It doesn't have to be: Fermata talks to the Core over your network, so it can run on any other machine in the house that stays on. Pick one:</p>
@@ -142,6 +168,7 @@
 <p>The diary lives in the <code>fermata-data</code> volume, so it survives updates. To update, pull the new image and recreate the container:</p>
 <pre><code>docker pull ghcr.io/keatalay/fermata:latest
 docker rm -f fermata   # then run the docker run command above again</code></pre>
+<p>For <a href="#phone">Fermata on your phone</a>, Fermata also serves HTTPS on port 8443 (publish it with <code>-p 8443:8443</code> if you aren't using host networking). The container can't see the names your phone uses for the NAS, so tell it: add <code>-e HTTPS_HOSTS=nas.local,192.168.1.20</code> with your NAS's name and address. <code>HTTPS_PORT=off</code> turns HTTPS off.</p>
 
 <h2 id="counting">What counts as a listen</h2>
 <p>Fermata follows each Roon zone separately and counts only time spent playing.</p>
@@ -167,6 +194,12 @@ docker rm -f fermata   # then run the docker run command above again</code></pre
   <dd>That browser needs local network access too: turn it on in the same Local Network list, then quit and reopen the browser.</dd>
   <dt>Fermata doesn't appear in Roon's Extensions</dt>
   <dd>Make sure Fermata is running (its icon is in the menu bar) and on the same network as the Core.</dd>
+  <dt>The phone says the connection isn't private, or the Fermata icon only opens at home</dt>
+  <dd>The certificate isn't trusted yet: check that <b>Fermata on &lt;your diary Mac&gt;</b> is turned on in Settings › General › About › Certificate Trust Settings. Then make sure the icon opens the <code>https://…:8443</code> address: remove an older Fermata icon and add it again from that page.</dd>
+  <dt>Away from home, the phone says "Can't reach your diary"</dt>
+  <dd>Fermata hasn't been opened from the home screen icon at home yet, so it has nothing saved for offline use. Open it once on your home network, pairing if it asks.</dd>
+  <dt>Listens added away from home haven't appeared</dt>
+  <dd>On a phone, open Fermata while at home: that's when it sends them. On a Mac, the diary Mac has to be on and reachable. A listen the diary couldn't take shows <b>Not added</b> with the reason on the Add a Listen page.</dd>
   <dt>A connected Mac says it isn't paired</dt>
   <dd>Choose <b>Pair This Mac…</b> from its menu bar icon and enter a new code from the diary Mac.</dd>
   <dt>Something else</dt>
@@ -175,7 +208,7 @@ docker rm -f fermata   # then run the docker run command above again</code></pre
 
 <h2 id="privacy">Your data and privacy</h2>
 <div class="note"><p><b>Your diary never leaves your home.</b> Every listen, every note and everything Fermata learns about your listening is kept in one file on your diary Mac. There's no Fermata account, no Fermata server, no analytics and no tracking in the app, and your listening history is never uploaded, sold or shared with anyone, including us.</p></div>
-<p>The diary is a database in <code>~/Library/Application Support/Fermata/</code> (Macs that used Fermata when it was called Listening Diary keep <code>~/Library/Application Support/Listening Diary/</code>). Time Machine backs it up, and deleting it deletes your diary. Your other Macs and phones read it straight from the diary Mac over your home network, and only after you pair them.</p>
+<p>The diary is a database in <code>~/Library/Application Support/Fermata/</code> (Macs that used Fermata when it was called Listening Diary keep <code>~/Library/Application Support/Listening Diary/</code>). Time Machine backs it up, and deleting it deletes your diary. Your other Macs and phones read it straight from the diary Mac over your home network, and only after you pair them. Listens added away from home wait on that Mac or phone until they reach the diary Mac; they're never sent anywhere else.</p>
 <p>Fermata talks to your Roon Core on your network. On the internet it only looks things up, and never sends your diary:</p>
 <ul>
   <li><b>MusicBrainz and the Cover Art Archive</b>, for album details, genres and covers. A lookup asks about one album; it doesn't include your history, your notes or who you are.</li>
