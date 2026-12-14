@@ -121,6 +121,8 @@ To build the image yourself, use `docker compose up -d --build` with `docker-com
   time, Roon zone, tracks heard and notes, plus the MusicBrainz details.
 - **Heard in Roon** and **Add a Listen** as before. Each listen has its own page (click it on
   the album page) where notes can be added, including to listens recorded from Roon.
+  Photos can be added to a listen too (listen page or Add a Listen); they are resized in
+  the browser, stored in the data folder under `photos/`, and shown as thumbnails in the diary.
 - MusicBrainz details are fetched in the background as soon as an album plays or a
   listen is saved, plus a slow sweep through the library, and kept in the database. Busy
   or failed lookups are retried later (1 min, 5 min, 30 min, 2 h, 6 h). `PREFETCH=0` turns
@@ -184,6 +186,17 @@ minutes and works once. Paired devices are listed on the same page, where you ca
 Without the Mac app (Docker or `npm start`), get a code with `npm run pair`
 (`docker exec <container> node src/pair-cli.js`). `PAIRING=off` turns pairing off and
 leaves the diary open to everyone on the network, as before v0.6.3.
+
+### From anywhere, with Tailscale
+
+With [Tailscale](https://tailscale.com) on the diary Mac and your devices (same account), the
+Devices page offers **Turn On Tailscale Access**, which runs
+`tailscale serve --bg --https=443 http://127.0.0.1:<port>` (tailnet only, never Funnel). The diary
+is then at `https://<mac>.<tailnet>.ts.net` with a real certificate: phones skip the certificate
+install, and connected Macs switch to that address by themselves when the home network one doesn't
+answer. Requests through Serve come from 127.0.0.1 but carry Tailscale's headers, so those devices
+still pair (`src/tailscale.js`, `src/pairing.js`). `TAILSCALE_CLI` overrides where the `tailscale`
+command is looked for.
 
 ### Phones: home screen app that works offline
 

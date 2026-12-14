@@ -21,7 +21,7 @@ function startApp({ dataDir, port, roonCore, roonDisabled = false, advertise = p
   port = Number(port || process.env.PORT || 8080);
 
   return new Promise((resolve, reject) => {
-    const ctx = { db, tracker, roon, port };
+    const ctx = { db, tracker, roon, port, dataDir: dataDir || (dbPath && dbPath !== ':memory:' ? path.dirname(dbPath) : null) };
     const web = createServer(ctx);
     const server = web.listen(port);
     server.once('error', reject);
@@ -43,6 +43,8 @@ function startApp({ dataDir, port, roonCore, roonDisabled = false, advertise = p
         catch (e) { log('[credits] backfill failed', e.message); }
       }, 1000);
       if (bf.unref) bf.unref();
+      // Photos of listens deleted while the app was off (src/photos.js).
+      if (ctx.dataDir) { try { require('./photos').sweep(ctx); } catch (e) { log('[photos] sweep failed', e.message); } }
       const secure = startHttps({ web, ctx, dataDir: dataDir || (dbPath && dbPath !== ':memory:' ? path.dirname(dbPath) : null), log });
       if (advertise) {
         try { ad = require('./discovery').advertise({ port, version: require('../package.json').version, log }); }

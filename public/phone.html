@@ -20,6 +20,11 @@
   <h1>Fermata on Your Phone</h1>
   <p class="muted lede">Put Fermata on your home screen. It opens your diary at home, and away from home you can still add listens: they wait on the phone and go into your diary when you're back.</p>
   <div id="steps"><p class="muted">Loading…</p></div>
+  <section id="checkBox" hidden>
+    <h2 style="margin-top:36px">Check this phone</h2>
+    <ul class="checks" id="checks"></ul>
+    <p class="meta">Offline mode needs every line ticked. Something not working? A screenshot of this list shows where it stops.</p>
+  </section>
 </main>
 <script>
 const $ = id => document.getElementById(id);
@@ -29,12 +34,22 @@ const android = /Android/.test(navigator.userAgent);
 const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 
 fetch('/api/phone').then(r => r.json()).then(p => {
+  if (location.protocol === 'https:') { secureSteps(p); check(p); return; }
+  const tsUrl = p.tailscale && p.tailscale.url;
+  // Tailscale: a real certificate and reachable from anywhere, so nothing to install.
+  const tsWay = tsUrl ? `<div class="done-box"><b>Easiest: use Tailscale.</b> Your diary is on Tailscale, so this phone can reach it from anywhere, with nothing else to install.</div>
+    <ol class="setup-steps">
+      <li>Install <b>Tailscale</b> from the ${android ? 'Play Store' : 'App Store'} and sign in with the same account as the diary Mac.</li>
+      <li><a class="btn" href="${esc(tsUrl)}/phone">Continue over Tailscale</a><br><span class="meta">Opens ${esc(tsUrl)}, then shows the last steps.</span></li>
+    </ol>
+    <h2 style="margin-top:32px">Or, without Tailscale</h2>
+    <p class="meta">Works at home only (and offline away from home), after installing your diary's certificate:</p>` : '';
   if (!p.https) {
+    if (tsWay) { $('steps').innerHTML = tsWay.replace(/<h2[\s\S]*$/, ''); return; }
     $('steps').innerHTML = `<p>HTTPS is turned off on this diary, so the phone app can't work offline. You can still add Fermata to your home screen: tap <b>Share › Add to Home Screen</b>.</p>`;
     return;
   }
   const url = p.https.url;
-  if (p.secure) return secureSteps(p);
   const steps = ios ? `
     <li><a class="btn" href="/fermata.mobileconfig">Download the Certificate</a><br><span class="meta">Tap <b>Allow</b>, then <b>Close</b>.</span></li>
     <li>Open <b>Settings</b>. Tap <b>Profile Downloaded</b> near the top (or <b>General › VPN &amp; Device Management</b>), then <b>Install</b> and enter your passcode.</li>
@@ -46,9 +61,44 @@ fetch('/api/phone').then(r => r.json()).then(p => {
     <li><a class="btn" href="${esc(url)}/phone">Continue</a><br><span class="meta">Opens ${esc(url)}, then shows the last step.</span></li>`
     : `
     <li>Open this page on your phone: point its camera at the code on the diary Mac's <b>Devices</b> page, or go to <b>${esc(p.setup_url || location.origin + '/phone')}</b>.</li>`;
-  $('steps').innerHTML = `<ol class="setup-steps">${steps}</ol>
+  $('steps').innerHTML = tsWay + `<ol class="setup-steps">${steps}</ol>
     <p class="meta">Why a certificate? Phones only let web apps work offline over a secure connection. Your diary Mac makes its own certificate for your home network; installing it lets this phone trust that, and only that, diary. You can remove it in Settings at any time.</p>`;
+  check(p);
 }).catch(() => { $('steps').innerHTML = '<p>Couldn’t reach the diary. Make sure this phone is on your home network.</p>'; });
+
+// Each condition offline mode depends on, ticked or not, for this phone.
+async function check(p) {
+  const rows = [];
+  const add = (ok, label, detail) => rows.push(`<li class="${ok ? 'ok' : ok === false ? 'bad' : ''}"><span class="mark">${ok ? '✓' : ok === false ? '✗' : '–'}</span><div>${label}${detail ? `<div class="meta">${detail}</div>` : ''}</div></li>`);
+  const os = (navigator.userAgent.match(/OS (\d+)[_.](\d+)/) || []).slice(1).join('.');
+  add(null, 'Device', esc(ios ? `iOS ${os || '?'}` : android ? 'Android' : navigator.platform));
+  add(location.protocol === 'https:', 'Secure address', esc(location.origin) + (location.protocol === 'https:' ? '' : ` (use ${esc((p.tailscale && p.tailscale.url) || (p.https ? p.https.url : 'the https address'))})`));
+  let sw = null, swError = '';
+  if (!('serviceWorker' in navigator)) swError = 'This browser has no service workers';
+  else if (location.protocol === 'https:') {
+    try { sw = await navigator.serviceWorker.register('/sw.js'); } catch (e) { swError = e && e.message || String(e); }
+  }
+  add(location.protocol === 'https:' ? !!sw : null, 'Certificate trusted', sw ? '' : esc(swError || 'Checked on the secure address'));
+  add(standalone, 'Opened from the home screen icon', standalone ? '' : 'This is the browser; the home screen app keeps its own copy');
+  const st = await fetch('/api/status', { credentials: 'same-origin' }).then(r => r.status).catch(() => 0);
+  add(st === 200, 'Paired with the diary', st === 401 ? 'Not paired here yet: open your diary and enter a code' : st ? '' : 'Diary not reachable');
+  if ('caches' in window) {
+    const keys = await caches.keys().catch(() => []);
+    const shell = keys.find(k => k.startsWith('fermata-shell-'));
+    const addPage = await caches.match('/add').catch(() => null);
+    const title = addPage ? ((await addPage.clone().text()).match(/<title>(.*?)<\/title>/) || [])[1] : null;
+    add(!!addPage && /Add a Listen/.test(title || ''), 'Add a Listen saved for offline', addPage ? esc(title || '') + (shell ? ` · ${esc(shell.replace('fermata-shell-', 'v'))}` : '') : 'Not yet: open your diary once while paired');
+    const data = await caches.open('fermata-data').catch(() => null);
+    const albums = data && await data.match('/__albums').then(r => r && r.json()).catch(() => null);
+    add(!!albums, 'Your albums saved for offline search', albums ? `${albums.albums.length} albums, ${new Date(albums.at).toLocaleString()}` : 'Not yet');
+    const outbox = data && await data.match('/__outbox').then(r => r && r.json()).catch(() => null);
+    add(null, 'Listens waiting on this phone', String(outbox ? outbox.length : 0));
+  }
+  const ctl = navigator.serviceWorker && navigator.serviceWorker.controller;
+  add(!!ctl, 'Offline helper running on this page', ctl ? '' : sw ? 'Installed; it takes over from the next page you open' : '');
+  $('checks').innerHTML = rows.join('');
+  $('checkBox').hidden = false;
+}
 
 // On HTTPS. A page opened by tapping through a "not private" warning is HTTPS
 // too, but the phone won't run the offline part there, and the home screen
@@ -61,8 +111,8 @@ async function secureSteps(p) {
     $('steps').innerHTML = `<div class="warn-box"><b>The certificate isn't trusted yet.</b> This page opened, but the phone won't let Fermata work offline, and the home screen icon won't open at all.</div>
       <ol class="setup-steps">
         <li>Open <b>Settings › General › About › Certificate Trust Settings</b> (at the very bottom of About).</li>
-        <li>Turn on <b>${esc(p.https.ca_name)}</b> and tap <b>Continue</b>. Not listed? Install the certificate first: <a href="/fermata.mobileconfig">download it</a>, then <b>Settings › Profile Downloaded › Install</b>.</li>
-        <li>Come back and <a href="${esc(p.https.url)}/phone">reload this page</a>.</li>
+        <li>Turn on <b>${esc(p.https ? p.https.ca_name : 'Fermata')}</b> and tap <b>Continue</b>. Not listed? Install the certificate first: <a href="/fermata.mobileconfig">download it</a>, then <b>Settings › Profile Downloaded › Install</b>.</li>
+        <li>Come back and <a href="/phone">reload this page</a>.</li>
       </ol>
       <p class="meta">${esc(why)}</p>`;
     return;
@@ -71,9 +121,9 @@ async function secureSteps(p) {
   $('steps').innerHTML = standalone
     ? (ready ? `<div class="done-box"><b>All set.</b> Fermata is on your home screen and works offline.</div><p><a class="btn" href="/">Open your diary</a></p>`
       : `<div class="done-box"><b>Almost there.</b> Open your diary (pair it if it asks) and Fermata saves what it needs to work offline.</div><p><a class="btn" href="/">Open your diary</a></p>`)
-    : `<div class="done-box"><b>The certificate is trusted.</b> Two steps left:</div>
+    : `<div class="done-box"><b>${p.tailscale && p.tailscale.here ? 'Connected over Tailscale.' : 'The certificate is trusted.'}</b> Two steps left:</div>
        <ol class="setup-steps"><li>${ios ? 'Tap <b>Share</b>, then <b>Add to Home Screen</b>, then <b>Add</b>.' : 'Open the browser menu and choose <b>Add to Home screen</b> (or <b>Install app</b>).'}</li>
-       <li><b>While still at home</b>, open Fermata from the home screen and pair it with a code from the diary Mac (menu bar icon › <b>Pair a Device…</b>). The home screen app keeps its own sign-in and its own copy for offline use, separate from ${ios ? 'Safari' : 'the browser'}, so it needs this once.</li></ol>
+       <li>${p.tailscale && p.tailscale.here ? 'Now' : '<b>While still at home</b>,'} open Fermata from the home screen and pair it with a code from the diary Mac (menu bar icon › <b>Pair a Device…</b>). The home screen app keeps its own sign-in and its own copy for offline use, separate from ${ios ? 'Safari' : 'the browser'}, so it needs this once.</li></ol>
        <p class="meta">Added Fermata to the home screen before this? Remove that icon: it uses the old address, which can't work offline.</p>`;
 }
 </script>

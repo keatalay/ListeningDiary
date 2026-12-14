@@ -529,3 +529,23 @@ main.phone-setup { max-width: 520px; padding-top: 48px; }
 .phone-qr { display: flex; gap: 18px; align-items: center; margin-top: 12px; }
 .phone-qr img { width: 132px; height: 132px; background: #fff; border-radius: 8px; padding: 6px; flex: none; }
 .warn-box { margin: 20px 0 8px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--err); }
+
+.checks { list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 10px; }
+.checks li { display: flex; gap: 10px; align-items: baseline; }
+.checks .mark { width: 1.2em; flex: none; text-align: center; color: var(--muted); font-weight: 700; }
+.checks .ok .mark { color: #3fa56b; } .checks .bad .mark { color: var(--err); }
+
+/* Photos in a listen's notes. */
+.photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin: 10px 0 6px; }
+.photo-thumb { padding: 0; border: 0; background: var(--line); border-radius: 8px; overflow: hidden; aspect-ratio: 1; cursor: zoom-in; }
+.photo-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 8px 0 4px; }
+.photo-viewer { flex-direction: column; gap: 14px; }
+.photo-viewer img { max-height: 84vh; max-width: 92vw; }
+.pv-bar { display: flex; gap: 14px; align-items: center; color: #ddd; font-size: 14px; cursor: default; }
+.pv-bar .btn.secondary { color: #eee; border-color: rgba(255,255,255,.3); background: transparent; }
+.note-photos { display: flex; gap: 6px; margin-top: 6px; }
+.note-photos img { width: 44px; height: 44px; object-fit: cover; border-radius: 6px; background: var(--line); }
+.note-photos .more { align-self: center; font-size: 13px; color: var(--muted); }
+.pending-photos { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.pending-photos img { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; }

@@ -39,6 +39,7 @@
   <a href="#macs">More than one Mac</a>
   <a href="#phone">On your phone</a>
   <a href="#offline">Away from home on a Mac</a>
+  <a href="#tailscale">From anywhere, with Tailscale</a>
   <a href="#nucleus">Roon Nucleus or ROCK</a>
   <a href="#counting">What counts as a listen</a>
   <a href="#updates">Updates</a>
@@ -97,7 +98,7 @@
 
 <h2 id="albums">Albums and listens</h2>
 <p><b>Albums</b> lists everything you've listened to, sorted by most recent, most played, artist or title. An album's page shows how often and since when you've listened to it, every listen with its format and notes, and the release details, track list and credits from MusicBrainz. Click the cover for a larger version. Star (☆) your favourite tracks in an album's track list; the stars are kept with the diary.</p>
-<p>Each listen has its own page (<b>Details ›</b>). Notes save as you type, including on listens recorded from Roon. To remove a listen counted by mistake, use <b>Remove</b> on the album page or the listen page.</p>
+<p>Each listen has its own page (<b>Details ›</b>). Notes save as you type, including on listens recorded from Roon. Add pictures to a listen with <b>+ Add Photos</b> (or in <b>Add a Listen</b> before you save): a photo of the record, the liner notes, the setup. They show as small thumbnails under the note in the diary; click one to see it full size, swipe or use the arrow keys to move between them, and <b>Delete</b> to remove it. Photos are shrunk to at most 2048 pixels before they're sent. They can't be added while you're offline. To remove a listen counted by mistake, use <b>Remove</b> on the album page or the listen page.</p>
 
 <h2 id="now-playing">Now Playing</h2>
 <p>While something plays in Roon, a Now Playing card sits at the top of the diary and in the header. Its page shows the cover, the current track and how long you've been listening, along with the album's details from MusicBrainz.</p>
@@ -124,7 +125,8 @@
 
 <h2 id="phone">On your phone</h2>
 <p>Fermata can sit on your phone's home screen and open like an app. At home it shows your whole diary. Away from home it opens <b>Add a Listen</b>, so you can log the record you heard at a friend's or the album you played in the car. The listen waits on the phone and goes into your diary the next time you open Fermata at home.</p>
-<p>Set it up once, on the phone, while it's on your home network:</p>
+<div class="note"><p><b>Use Tailscale?</b> Then skip the certificate: see <a href="#tailscale">From anywhere, with Tailscale</a>. Your phone gets the whole diary away from home, not just Add a Listen.</p></div>
+<p>Without Tailscale, set it up once, on the phone, while it's on your home network:</p>
 <ol>
   <li>On the diary Mac, choose <b>Pair a Device…</b> from the menu bar icon. Under <b>Fermata on your phone</b>, point the phone's camera at the code (or open the address shown there on the phone).</li>
   <li>Tap <b>Download the Certificate</b>, then <b>Allow</b>.</li>
@@ -146,6 +148,17 @@
   <li>When the diary Mac is reachable again, they go into your diary by themselves and a notification tells you. A listen is never added twice, even if the connection drops while it's being sent.</li>
 </ul>
 <p>Picking a pressing and identifying an album via Discogs need the diary Mac; do those from the listen's page afterwards.</p>
+
+<h2 id="tailscale">From anywhere, with Tailscale</h2>
+<p><a href="https://tailscale.com">Tailscale</a> is a free app that links your own devices into a private network, wherever they are. With it, your phone and laptop reach the whole diary away from home, not just Add a Listen, over a secure address with a real certificate, so there's no certificate to install. Only devices signed in to your Tailscale account can reach it; nothing is opened to the internet.</p>
+<ol>
+  <li>Install Tailscale on the diary Mac (from the <a href="https://tailscale.com/download">Tailscale website</a> or the Mac App Store) and sign in.</li>
+  <li>Install Tailscale on your phone and on any other Mac, and sign in with the same account.</li>
+  <li>On the diary Mac, choose <b>Pair a Device…</b> from the menu bar icon. Under <b>From anywhere, with Tailscale</b>, click <b>Turn On Tailscale Access</b>. If Tailscale asks you to enable HTTPS certificates for your network, follow its link, then click the button again.</li>
+  <li>On the phone, scan the code that appears, tap <b>Add to Home Screen</b> as the page shows, open Fermata from the new icon and pair it once.</li>
+</ol>
+<p>The diary's address then looks like <code>https://your-mac.your-tailnet.ts.net</code>. The phone app works there at home and away, and still opens <b>Add a Listen</b> if Tailscale is off. Connected Macs find the Tailscale address by themselves: when the diary Mac's home network address doesn't answer and the Mac is on Tailscale, they switch to it, and the menu says <b>over Tailscale</b>. They switch back at home.</p>
+<p>Prefer the command line? <b>Turn On Tailscale Access</b> runs <code>tailscale serve --bg --https=443 http://127.0.0.1:8080</code>, and <code>tailscale serve --https=443 http://127.0.0.1:8080 off</code> turns it off. Fermata never uses Tailscale Funnel, which would put the diary on the public internet.</p>
 
 <h2 id="nucleus">Using a Roon Nucleus or ROCK</h2>
 <p>A Nucleus, or a NUC running ROCK, can't run extensions, so Fermata can't be installed on it. It doesn't have to be: Fermata talks to the Core over your network, so it can run on any other machine in the house that stays on. Pick one:</p>
@@ -198,6 +211,8 @@ docker rm -f fermata   # then run the docker run command above again</code></pre
   <dd>The certificate isn't trusted yet: check that <b>Fermata on &lt;your diary Mac&gt;</b> is turned on in Settings › General › About › Certificate Trust Settings. Then make sure the icon opens the <code>https://…:8443</code> address: remove an older Fermata icon and add it again from that page.</dd>
   <dt>Away from home, the phone says "Can't reach your diary"</dt>
   <dd>Fermata hasn't been opened from the home screen icon at home yet, so it has nothing saved for offline use. Open it once on your home network, pairing if it asks.</dd>
+  <dt>The Tailscale address doesn't open</dt>
+  <dd>Check that Tailscale is connected on both the diary Mac and the device, with the same account, and that <b>Pair a Device…</b> on the diary Mac shows the address under <b>From anywhere, with Tailscale</b>. A new device asks for a pairing code the first time.</dd>
   <dt>Listens added away from home haven't appeared</dt>
   <dd>On a phone, open Fermata while at home: that's when it sends them. On a Mac, the diary Mac has to be on and reachable. A listen the diary couldn't take shows <b>Not added</b> with the reason on the Add a Listen page.</dd>
   <dt>A connected Mac says it isn't paired</dt>
@@ -208,7 +223,7 @@ docker rm -f fermata   # then run the docker run command above again</code></pre
 
 <h2 id="privacy">Your data and privacy</h2>
 <div class="note"><p><b>Your diary never leaves your home.</b> Every listen, every note and everything Fermata learns about your listening is kept in one file on your diary Mac. There's no Fermata account, no Fermata server, no analytics and no tracking in the app, and your listening history is never uploaded, sold or shared with anyone, including us.</p></div>
-<p>The diary is a database in <code>~/Library/Application Support/Fermata/</code> (Macs that used Fermata when it was called Listening Diary keep <code>~/Library/Application Support/Listening Diary/</code>). Time Machine backs it up, and deleting it deletes your diary. Your other Macs and phones read it straight from the diary Mac over your home network, and only after you pair them. Listens added away from home wait on that Mac or phone until they reach the diary Mac; they're never sent anywhere else.</p>
+<p>The diary is a database in <code>~/Library/Application Support/Fermata/</code> (Macs that used Fermata when it was called Listening Diary keep <code>~/Library/Application Support/Listening Diary/</code>). Photos you add to listens are kept beside it, in its <code>photos</code> folder. Time Machine backs it up, and deleting it deletes your diary. Your other Macs and phones read it straight from the diary Mac over your home network, and only after you pair them. Listens added away from home wait on that Mac or phone until they reach the diary Mac; they're never sent anywhere else.</p>
 <p>Fermata talks to your Roon Core on your network. On the internet it only looks things up, and never sends your diary:</p>
 <ul>
   <li><b>MusicBrainz and the Cover Art Archive</b>, for album details, genres and covers. A lookup asks about one album; it doesn't include your history, your notes or who you are.</li>

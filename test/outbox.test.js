@@ -164,7 +164,7 @@ test('phones: HTTPS certificate, setup profile and service worker', async () => 
     assert.equal(sw.status, 200);
     assert.match(await sw.text(), new RegExp(`fermata-shell-' \\+ VERSION|const VERSION = '${require('../package.json').version.replace(/\./g, '\\.')}'`));
     // Without HTTPS running (tests), the phone page says so rather than failing.
-    assert.deepEqual((await j(base + '/api/phone')).body, { secure: false, https: null, setup_url: null });
+    assert.deepEqual((await j(base + '/api/phone')).body, { secure: false, https: null, setup_url: null, tailscale: { url: null, here: false } });
     assert.equal((await fetch(base + '/fermata.mobileconfig')).status, 404);
   });
 });

@@ -67,20 +67,31 @@ function localStatus() {
 }
 
 // The window's pairing cookie, so the menu (and outbox) see what the window sees.
-async function remoteHeaders() {
+// base: the address in use, the home network one or the Tailscale one.
+async function remoteHeaders(base = url) {
   const { session } = require('electron');
-  const cookies = await session.defaultSession.cookies.get({ url: remote.url, name: 'ld_device' });
+  let cookies = await session.defaultSession.cookies.get({ url: base, name: 'ld_device' });
+  if (!cookies.length && base !== remote.url) {
+    // Over Tailscale: the same pairing works, so carry it over from the home
+    // network address instead of pairing again.
+    const home = await session.defaultSession.cookies.get({ url: remote.url, name: 'ld_device' });
+    if (home.length) {
+      await session.defaultSession.cookies.set({ url: base, name: 'ld_device', value: home[0].value, httpOnly: true, secure: base.startsWith('https:'),
+        sameSite: 'lax', expirationDate: home[0].expirationDate || (Date.now() / 1000 + 10 * 365 * 24 * 3600) }).catch(e => log('[app] cookie copy failed', e));
+      cookies = home;
+    }
+  }
   return cookies.length ? { Cookie: `ld_device=${cookies[0].value}` } : {};
 }
 
-async function remoteStatus() {
+async function remoteStatus(base = remote.url) {
   try {
-    const headers = await remoteHeaders();
-    const r = await fetch(`${remote.url}/api/status`, { headers, signal: AbortSignal.timeout(4000) });
+    const headers = await remoteHeaders(base);
+    const r = await fetch(`${base}/api/status`, { headers, signal: AbortSignal.timeout(4000) });
     if (r.status === 401) return { reachable: true, unpaired: true, roon: null, in_progress: [], pending_review: 0 };
     if (!r.ok) throw new Error(r.statusText);
-    const info = await fetch(`${remote.url}/api/info`, { signal: AbortSignal.timeout(4000) }).then(x => x.json()).catch(() => ({}));
-    return { reachable: true, ...(await r.json()), diaryVersion: info.version || null };
+    const info = await fetch(`${base}/api/info`, { signal: AbortSignal.timeout(4000) }).then(x => x.json()).catch(() => ({}));
+    return { reachable: true, ...(await r.json()), diaryVersion: info.version || null, tailscaleUrl: info.tailscale_url || null };
   } catch {
     return { ...status, reachable: false };
   }
@@ -110,7 +121,7 @@ function statusLines() {
   if (mode === 'client') {
     if (!status.reachable) return [`Can't reach ${diaryMacName()}`, offline ? 'You can still add listens: they wait here until it’s back' : 'Make sure Fermata is running there', ...outboxLines()];
     if (status.unpaired) return [`Not paired with ${diaryMacName()} yet`, 'Choose “Pair This Mac…” and enter the code it shows', ...outboxLines()];
-    lines.push(`Connected to the diary on ${diaryMacName()}`);
+    lines.push(`Connected to the diary on ${diaryMacName()}${status.viaTailscale ? ' over Tailscale' : ''}`);
     if (status.diaryVersion && olderThan(status.diaryVersion, app.getVersion())) {
       lines.push(`${diaryMacName()} runs ${status.diaryVersion}: update it there to get what's new`);
     }
@@ -280,7 +291,8 @@ function refreshMenu() {
 function isOurUrl(u) {
   try {
     const o = new URL(u).origin;
-    return (url && o === new URL(url).origin) || (offline && o === new URL(offline.url).origin);
+    const ours = [url, remote && remote.url, remote && remote.tsUrl, offline && offline.url].filter(Boolean);
+    return ours.some(b => o === new URL(b).origin);
   } catch { return false; }
 }
 // Connected Mac, diary Mac out of reach: Add a Listen comes from this Mac.
@@ -487,16 +499,35 @@ async function startClient(settings) {
   let failures = 0;
   const poll = async () => {
     const before = status;
-    status = await remoteStatus();
+    const was = url;
+    status = await remoteStatus(remote.url);
+    if (status.reachable) {
+      url = remote.url;
+      // Remember the diary's Tailscale address, for when the home network one doesn't answer.
+      if (status.tailscaleUrl !== (remote.tsUrl || null)) { remote = { ...remote, tsUrl: status.tailscaleUrl || undefined }; writeSettings({ ...readSettings(), remote }); }
+    } else if (remote.tsUrl) {
+      // Away from home: the same diary over Tailscale, when this Mac is on it.
+      const viaTs = await remoteStatus(remote.tsUrl);
+      if (viaTs.reachable) { status = { ...viaTs, viaTailscale: true }; url = remote.tsUrl; }
+    }
+    if (url !== was) {
+      log(`[app] using ${url}`);
+      // Keep the window on the same page at the new address.
+      if (win && !win.isDestroyed()) {
+        const cur = win.webContents.getURL();
+        if (cur.startsWith(was)) win.loadURL(url + cur.slice(was.length));
+        else if (win.__offline && win.__offline.startsWith(was)) win.__offline = url + win.__offline.slice(was.length);
+      }
+    }
     if (!status.reachable && ++failures >= 2) {
       // The server's address may have changed: look it up again by name.
       const again = (await discovery().browse({ timeoutMs: 2500 })).find(f => f.name.replace(DIARY_PREFIX, '') === remote.name.replace(DIARY_PREFIX, ''));
       if (again && again.url !== remote.url) {
         log(`[app] ${remote.name} moved to ${again.url}`);
-        remote = { name: remote.name, url: again.url };
+        remote = { ...remote, url: again.url };
         url = remote.url;
         writeSettings({ ...readSettings(), remote });
-        status = await remoteStatus();
+        status = await remoteStatus(remote.url);
       }
     }
     if (status.reachable) {
@@ -507,7 +538,10 @@ async function startClient(settings) {
       }
       if (!status.unpaired) whileConnected();
       // Back online: reload the window if it was showing the offline page.
-      if (win && !win.isDestroyed() && win.__offline) { const u = win.__offline; win.__offline = null; win.loadURL(u.startsWith(url) ? u : url + '/'); }
+      if (win && !win.isDestroyed() && win.__offline) {
+        const u = win.__offline; win.__offline = null;
+        win.loadURL(u.startsWith(url) ? u : u.startsWith(remote.url) ? url + u.slice(remote.url.length) : url + '/');
+      }
     }
     refreshMenu();
     setTimeout(poll, status.reachable ? 5000 : 15000);

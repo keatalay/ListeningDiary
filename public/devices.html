@@ -28,6 +28,10 @@
       <p class="meta">Point your phone's camera at the code, or open <a id="phoneLink"></a> on the phone. It walks you through putting Fermata on the home screen, so you can add listens away from home too.</p>
     </div>
   </section>
+  <section id="tsBox" hidden>
+    <h2 style="margin-top:32px">From anywhere, with Tailscale</h2>
+    <div id="tsBody"></div>
+  </section>
   <h2 style="margin-top:32px">Paired devices</h2>
   <ul class="devices" id="list"><li class="muted">Loading…</li></ul>
 </main>
@@ -85,6 +89,44 @@ LD.on('changed', async () => {
 });
 showButton();
 load();
+// Tailscale (src/tailscale.js): the diary at a private https address that
+// your own devices reach from anywhere.
+async function loadTailscale(fresh) {
+  const t = await LD.api('/api/tailscale' + (fresh ? '?fresh=1' : '')).catch(() => null);
+  if (!t) return;
+  const body = [];
+  const p = (...k) => el('p', { class: 'meta' }, ...k);
+  const toggle = (on, label) => {
+    const b = el('button', { class: on ? 'btn' : 'btn secondary small', type: 'button' }, label);
+    b.onclick = async () => {
+      b.disabled = true; b.textContent = on ? 'Turning on…' : 'Turning off…';
+      try { await LD.api('/api/tailscale/serve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on }) }); }
+      catch (e) { $('tsBody').append(el('p', { class: 'msg err' }, e.message)); b.disabled = false; b.textContent = label; return; }
+      loadTailscale(true);
+    };
+    return b;
+  };
+  if (t.url) {
+    body.push(el('div', { class: 'phone-qr' },
+      el('img', { src: '/api/phone/qr.svg?via=tailscale', alt: 'QR code for setting up a phone over Tailscale' }),
+      p('Your diary is at ', el('a', { href: t.url }, t.url.replace(/^https:\/\//, '')), ' for your devices signed in to Tailscale, at home or away, with a real certificate (nothing to install). Scan the code with a phone that has Tailscale to set it up. Each device still pairs once.')));
+    if (t.this_mac && t.serving) body.push(el('p', {}, toggle(false, 'Turn Off Tailscale Access')));
+  } else if (!t.installed) {
+    if (!t.this_mac) return;
+    body.push(p('Reach your diary from anywhere, privately: install ', el('a', { href: 'https://tailscale.com/download', target: '_blank', rel: 'noopener' }, 'Tailscale'), ' on this Mac and your phone and sign in to both with the same account. Then come back here.'));
+  } else if (!t.running) {
+    if (!t.this_mac) return;
+    body.push(p('Tailscale is installed but not connected. Open Tailscale from the menu bar and sign in, then ', el('a', { href: '#', onclick: e => { e.preventDefault(); loadTailscale(true); } }, 'check again'), '.'));
+  } else {
+    if (!t.this_mac) return;
+    body.push(p(`Tailscale is connected${t.dns_name ? ` as ${t.dns_name}` : ''}. Turn on access to give the diary a private https address there, reachable only by your own devices. Nothing is opened to the internet.`));
+    body.push(el('p', {}, toggle(true, 'Turn On Tailscale Access')));
+  }
+  $('tsBody').replaceChildren(...body);
+  $('tsBox').hidden = false;
+}
+loadTailscale();
+
 // Phone setup, when this diary serves HTTPS (src/tls.js).
 LD.api('/api/phone').then(p => {
   if (!p.https || !p.setup_url) return;

@@ -72,6 +72,11 @@
 
     <label for="notes">Notes (optional)</label>
     <textarea id="notes" maxlength="2000"></textarea>
+    <div id="photoBox">
+      <button type="button" class="linkbtn" id="photoBtn">+ Add photos</button>
+      <input type="file" id="photoInput" accept="image/*" multiple hidden>
+      <div class="pending-photos" id="pendingPhotos"></div>
+    </div>
 
     <button class="btn block" id="submit" type="submit" disabled>Add Listen</button>
     <p class="msg" id="msg" role="status"></p>
@@ -286,9 +291,30 @@ $('form').addEventListener('submit', async e => {
     $('q').value = ''; results = []; render(); $('notes').value = ''; $('time').value = '';
     ['mArtist', 'mTitle', 'mYear', 'mGenre'].forEach(id => $(id).value = '');
     setManual(false); loadRecent();
+    if (!l.queued && pendingPhotos.length) {
+      const files = pendingPhotos; pendingPhotos = []; showPending();
+      let ok = 0;
+      for (const f of files) { try { await LD.uploadPhoto(l.id, f); ok++; } catch { /* reported below */ } }
+      $('msg').textContent += ok === files.length ? ` With ${LD.plural(ok, 'photo')}.` : ` ${ok} of ${files.length} photos were added; add the rest from the listen's page.`;
+    }
     if (!l.queued) $('msg').append(' ', Object.assign(document.createElement('a'), { href: '/listen/' + l.id, textContent: 'Open it ›' }));
   } catch (err) { $('msg').className = 'msg err'; $('msg').textContent = 'Could not save: ' + err.message; validate(); }
 });
+
+// Photos chosen before the listen exists: sent right after it's added.
+let pendingPhotos = [];
+function showPending() {
+  $('pendingPhotos').replaceChildren(...pendingPhotos.map((f, i) => {
+    const img = Object.assign(document.createElement('img'), { src: URL.createObjectURL(f), alt: '', title: 'Tap to remove' });
+    img.onclick = () => { pendingPhotos.splice(i, 1); showPending(); };
+    return img;
+  }));
+  $('photoBtn').textContent = pendingPhotos.length ? '+ Add more photos' : '+ Add photos';
+}
+$('photoBtn').onclick = () => $('photoInput').click();
+$('photoInput').onchange = () => { pendingPhotos.push(...$('photoInput').files); $('photoInput').value = ''; showPending(); };
+// Away from the diary Mac, photos can't come along: add them from the listen's page later.
+document.addEventListener('DOMContentLoaded', () => LD.on('status', s => { $('photoBox').hidden = !!s.offline; }));
 
 function fmtWhen(s) {
   if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return new Date(s + 'T12:00:00').toLocaleDateString();
