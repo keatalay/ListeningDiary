@@ -47,9 +47,24 @@ const TOGGLES = {
   checkHeardTracks: ['album-settings', 'Check off tracks you’ve heard', 'Mark tracks played in Roon with a ✓ in an album’s track list.'],
   prefetch: ['lookup-settings', 'Look up albums in the background', 'Fetch MusicBrainz, Discogs and Wikipedia details for albums before you open them, so their pages load right away. When off, albums are looked up as you open them.'],
 };
+// What counts as a listen (countBy), and the number each choice uses.
+const MODES = [
+  ['albumPercent', 'Share of the album’s length'],
+  ['trackPercent', 'Share of the album’s tracks'],
+  ['tracks', 'Number of tracks'],
+  ['minutes', 'Minutes played'],
+];
+const PCT = m => m === 'albumPercent' || m === 'trackPercent';
+const FALLBACK = 'Fermata gets an album’s length and tracks from MusicBrainz or Discogs. Until it has them, an album counts after this many tracks…';
+// [key, title, description, unit, shown for countBy (all when absent)]; title
+// and description can depend on countBy.
 const NUMBERS = [
-  ['minTracks', 'Tracks needed', 'Play at least this many tracks of an album in a row for it to count…', 'tracks'],
-  ['minAlbumMinutes', '…or minutes played', '…or this much playing time, for albums with a few long tracks.', 'minutes'],
+  ['albumPercent', 'Hear this much of the album', 'Count a listen once you’ve heard this share of the album’s running time, in one sitting.', '%', ['albumPercent']],
+  ['trackPercent', 'Play this many of its tracks', 'Count a listen once you’ve played this share of the album’s tracks, in one sitting.', '%', ['trackPercent']],
+  ['minTracks', m => PCT(m) ? 'If the album isn’t known yet' : 'Tracks needed',
+    m => PCT(m) ? FALLBACK : 'Count a listen once you’ve played this many tracks of an album in a row.', 'tracks', ['albumPercent', 'trackPercent', 'tracks']],
+  ['minAlbumMinutes', m => PCT(m) ? '…or minutes played' : 'Minutes needed',
+    m => PCT(m) ? '…or this much playing time, whichever comes first.' : 'Count a listen once you’ve played this much of an album in one sitting.', 'minutes', ['albumPercent', 'trackPercent', 'minutes']],
   ['minTrackSeconds', 'A track counts after', 'Tracks skipped sooner than this don’t count toward the tracks needed.', 'seconds'],
   ['sessionGapMinutes', 'Pause that ends a listen', 'Nothing playing in a zone for this long closes the listen.', 'minutes'],
   ['continueHours', 'Pick up where you left off', 'Coming back to the same album in the same zone within this time continues the same listen instead of starting a new one. 0 turns this off.', 'hours'],
@@ -77,7 +92,16 @@ function build() {
       el('label', { class: 'what', for: 'set-' + key, style: 'margin:0;font-size:inherit;cursor:pointer' }, el('b', {}, title), el('span', {}, desc)),
       el('div', { class: 'ctl' }, input)));
   }
-  for (const [key, title, desc, unit] of NUMBERS) {
+  {
+    const input = el('select', { id: 'set-countBy' }, ...MODES.map(([v, label]) => el('option', { value: v }, label)));
+    input.onchange = () => save({ countBy: input.value });
+    fields.countBy = { input, kind: 'enum' };
+    $('count-settings').append(el('div', { class: 'setting num' },
+      el('label', { class: 'what', for: 'set-countBy', style: 'margin:0;font-size:inherit' }, el('b', {}, 'Count a listen by'),
+        el('span', {}, 'What has to be played of an album, in one sitting, for it to count.', el('em', { class: 'default', 'data-key': 'countBy' }))),
+      el('div', { class: 'ctl' }, input)));
+  }
+  for (const [key, title, desc, unit, modes] of NUMBERS) {
     const lim = limits[key] || {};
     const input = el('input', { type: 'number', inputmode: 'numeric', min: lim.min, max: lim.max, step: 1, id: 'set-' + key, required: '' });
     const commit = () => {
@@ -88,23 +112,35 @@ function build() {
     };
     input.onchange = commit;
     input.onkeydown = e => { if (e.key === 'Enter') input.blur(); };
-    fields[key] = { input, kind: 'int' };
-    $('count-settings').append(el('div', { class: 'setting num' },
-      el('label', { class: 'what', for: 'set-' + key, style: 'margin:0;font-size:inherit' }, el('b', {}, title), el('span', {}, desc, el('em', { class: 'default', 'data-key': key }))),
-      el('div', { class: 'ctl' }, input, el('span', { class: 'unit' }, unit))));
+    const b = el('b'), d = el('span');
+    const row = el('div', { class: 'setting num' },
+      el('label', { class: 'what', for: 'set-' + key, style: 'margin:0;font-size:inherit' }, b, el('span', {}, d, el('em', { class: 'default', 'data-key': key }))),
+      el('div', { class: 'ctl' }, input, el('span', { class: 'unit' }, unit)));
+    fields[key] = { input, kind: 'int', row, modes, b, d, title, desc };
+    $('count-settings').append(row);
   }
-  $('reset-count').onclick = () => save(Object.fromEntries(NUMBERS.map(([k]) => [k, null])));
+  $('reset-count').onclick = () => save(Object.fromEntries(['countBy', ...NUMBERS.map(([k]) => k)].map(k => [k, null])));
 }
 function fill() {
   for (const [key, f] of Object.entries(fields)) {
     if (f.kind === 'bool') f.input.checked = !!cur[key];
+    else if (f.kind === 'enum') f.input.value = cur[key];
     else if (document.activeElement !== f.input || f.input.value === '') f.input.value = cur[key];
+  }
+  // Only the numbers the chosen way of counting uses.
+  for (const f of Object.values(fields)) {
+    if (!f.row) continue;
+    const m = cur.countBy;
+    f.row.hidden = !!f.modes && !f.modes.includes(m);
+    f.b.textContent = typeof f.title === 'function' ? f.title(m) : f.title;
+    f.d.textContent = typeof f.desc === 'function' ? f.desc(m) : f.desc;
   }
   for (const d of document.querySelectorAll('.default')) {
     const k = d.dataset.key;
-    d.textContent = cur[k] === defaults[k] ? '' : ` Default ${defaults[k]}.`;
+    const shown = k === 'countBy' ? (MODES.find(([v]) => v === defaults[k]) || [, defaults[k]])[1].toLowerCase() : defaults[k];
+    d.textContent = cur[k] === defaults[k] ? '' : ` Default ${shown}.`;
   }
-  $('reset-count').hidden = NUMBERS.every(([k]) => cur[k] === defaults[k]);
+  $('reset-count').hidden = ['countBy', ...NUMBERS.map(([k]) => k)].every(k => cur[k] === defaults[k]);
 }
 
 async function links() {

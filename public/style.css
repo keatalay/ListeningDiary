@@ -549,3 +549,4 @@ main.phone-setup { max-width: 520px; padding-top: 48px; }
 .note-photos .more { align-self: center; font-size: 13px; color: var(--muted); }
 .pending-photos { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 .pending-photos img { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; }
+.setting .ctl select { width: auto; max-width: 260px; }

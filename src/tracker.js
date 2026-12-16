@@ -7,23 +7,33 @@
 // - Consecutive tracks from the same album in the same zone form a session.
 //   A session ends when a track from a different album starts, or when the
 //   zone has not played anything for SESSION_GAP_MINUTES.
-// - A finished session becomes a listen if it played at least MIN_TRACKS
-//   tracks (each counted only after MIN_TRACK_SECONDS) or MIN_ALBUM_MINUTES
-//   of total playing time. So shuffled libraries and playlists, which rarely
-//   play several tracks from one album in a row, don't produce listens, while
-//   a long single-track classical work still does.
+// - A session becomes a listen once it meets the listen criterion
+//   (Settings page, COUNT_BY):
+//     albumPercent  ALBUM_PERCENT of the album's running time heard (default 75%)
+//     trackPercent  TRACK_PERCENT of the album's tracks played
+//     tracks        MIN_TRACKS tracks played
+//     minutes       MIN_ALBUM_MINUTES of playing time
+//   A track counts as played after MIN_TRACK_SECONDS. The album's length and
+//   track count come from its MusicBrainz or Discogs lookup (src/albumshape.js);
+//   until that's known, the percentage modes use the tracks-or-minutes rule
+//   (MIN_TRACKS tracks or MIN_ALBUM_MINUTES). Only tracks from one album in a
+//   row count, so shuffled libraries and playlists don't produce listens.
 // - One play-through is one listen. A session that picks an album up again in
 //   the same zone within CONTINUE_HOURS (an app restart, a long pause for
 //   dinner) is merged into the listen it continues, and tracks played before
 //   a break that were too few to count on their own are folded in too.
 //   Starting the album over from its first track after a full listen's worth
-//   of tracks (MIN_TRACKS) is a new listen.
+//   (the criterion above) is a new listen.
 // - Grouping or ungrouping zones in Roon replaces the zone; a session moves to
 //   the new zone when the same album carries on there.
 const { EventEmitter } = require('events');
 const { upsertAlbum, insertListen, normalize, matchKey } = require('./db');
 
+const COUNT_BY = ['albumPercent', 'trackPercent', 'tracks', 'minutes'];
 const DEFAULTS = {
+  countBy: COUNT_BY.includes(process.env.COUNT_BY) ? process.env.COUNT_BY : 'albumPercent',
+  albumPercent: num(process.env.ALBUM_PERCENT, 75),
+  trackPercent: num(process.env.TRACK_PERCENT, 75),
   minTracks: num(process.env.MIN_TRACKS, 3),
   minTrackSeconds: num(process.env.MIN_TRACK_SECONDS, 30),
   minAlbumMinutes: num(process.env.MIN_ALBUM_MINUTES, 15),
@@ -66,6 +76,24 @@ function pickAlbumArtist(tracks) {
   return sorted[0][0];
 }
 
+// Seconds of the album heard: each track's playing time, capped at its length
+// (so repeating one track doesn't add up to the album).
+function heardSeconds(tracks) {
+  const by = new Map();
+  for (const t of tracks) {
+    const cur = by.get(t.track) || { played: 0, length: 0 };
+    cur.played += t.played || 0;
+    cur.length = Math.max(cur.length, t.length || 0);
+    by.set(t.track, cur);
+  }
+  let sum = 0;
+  for (const { played, length } of by.values()) sum += length ? Math.min(played, length) : played;
+  return sum;
+}
+
+// Track rows from the database in the shape the tracker keeps them.
+const fromRows = rows => rows.map(r => ({ track: r.track, played: r.played_seconds, length: r.length_seconds }));
+
 // Events: 'change' (what's playing changed: track, play/pause, a session
 // started or ended), 'listen' (a listen was added or extended) and
 // 'pending' ({id, album, zone_name}: a new listen waits for review).
@@ -76,6 +104,41 @@ class ListenTracker extends EventEmitter {
     this.opts = { ...DEFAULTS, ...opts };
     this.zones = new Map(); // zone_id -> state
     this.log = opts.log || (() => {});
+    this.albumShape = opts.albumShape || ((db, album) => require('./albumshape').albumShape(db, album));
+  }
+
+  // The album's length and track count, when known (looked up again now and
+  // then until it is, since lookups finish in the background).
+  _shape(s, tracks) {
+    if (s.shape) return s.shape;
+    const now = Date.now();
+    if (s.shapeAt && now - s.shapeAt < 15000) return null;
+    s.shapeAt = now;
+    try { s.shape = this.albumShape(this.db, { artist: pickAlbumArtist(tracks.length ? tracks : s.tracks), title: s.album, image_key: s.image_key }) || null; }
+    catch { s.shape = null; }
+    return s.shape;
+  }
+
+  // Whether these tracks of the session's album make a listen. Returns
+  // { ok, counted, played, heard, need, of } for logs and Now Playing.
+  _check(s, tracks) {
+    const o = this.opts;
+    const counted = new Set(tracks.filter(t => t.played >= o.minTrackSeconds).map(t => t.track)).size;
+    const played = tracks.reduce((a, t) => a + (t.played || 0), 0);
+    const classic = counted >= o.minTracks || played >= o.minAlbumMinutes * 60;
+    const out = { counted, played, ok: classic, by: 'fallback' };
+    if (o.countBy === 'tracks') return { ...out, ok: counted >= o.minTracks, by: 'tracks', need: o.minTracks };
+    if (o.countBy === 'minutes') return { ...out, ok: played >= o.minAlbumMinutes * 60, by: 'minutes', need: o.minAlbumMinutes * 60 };
+    const shape = this._shape(s, tracks);
+    if (o.countBy === 'trackPercent' && shape && shape.tracks) {
+      const need = Math.max(1, Math.ceil(shape.tracks * o.trackPercent / 100));
+      return { ...out, ok: counted >= need, by: 'trackPercent', need, of: shape.tracks };
+    }
+    if (o.countBy === 'albumPercent' && shape && shape.seconds) {
+      const heard = heardSeconds(tracks), need = shape.seconds * o.albumPercent / 100;
+      return { ...out, heard, ok: heard >= need, by: 'albumPercent', need: Math.round(need), of: shape.seconds };
+    }
+    return out;
   }
 
   // zones: array of Roon zone objects (full current list). now: Date.
@@ -177,8 +240,7 @@ class ListenTracker extends EventEmitter {
   // full listen's worth of tracks has played.
   _isRestart(session, info) {
     if (!session.tracks.length || session.tracks[0].track !== info.track) return false;
-    const counted = new Set(session.tracks.filter(t => t.played >= this.opts.minTrackSeconds).map(t => t.track)).size;
-    return counted >= this.opts.minTracks;
+    return this._check(session, session.tracks).ok;
   }
 
   // A zone that just disappeared (grouped or ungrouped in Roon) with this
@@ -196,11 +258,11 @@ class ListenTracker extends EventEmitter {
     return null;
   }
 
-  // Whether `tracks` begin the album again after a full listen in `before`.
-  _startsOver(before, tracks) {
+  // Whether `tracks` begin the album again after a full listen in `before`
+  // (track_plays rows of session `s`'s album).
+  _startsOver(s, before, tracks) {
     if (!before.length || !tracks.length || before[0].track !== tracks[0].track) return false;
-    const counted = new Set(before.filter(t => t.played_seconds >= this.opts.minTrackSeconds).map(t => t.track)).size;
-    return counted >= this.opts.minTracks;
+    return this._check(s, fromRows(before)).ok;
   }
 
   _since(s) { return new Date(s.started_at.getTime() - this.opts.continueHours * 3600000).toISOString(); }
@@ -216,22 +278,22 @@ class ListenTracker extends EventEmitter {
     const prev = this.db.prepare(`SELECT * FROM listens WHERE album_id = ? AND source = 'roon' AND zone_name IS ? AND ended_at >= ?
       ORDER BY ended_at DESC LIMIT 1`).get(album.id, st.zone_name, this._since(s));
     if (!prev) return null;
-    const before = this.db.prepare('SELECT track, played_seconds FROM track_plays WHERE listen_id = ? ORDER BY started_at, id').all(prev.id);
-    return this._startsOver(before, s.tracks) ? null : prev;
+    const before = this.db.prepare('SELECT track, played_seconds, length_seconds FROM track_plays WHERE listen_id = ? ORDER BY started_at, id').all(prev.id);
+    return this._startsOver(s, before, s.tracks) ? null : prev;
   }
 
   // Tracks of this album played in this zone shortly before the session, too
   // few to count by themselves (e.g. two tracks, then a long break).
   _earlierTracks(st, s) {
-    const rows = this.db.prepare(`SELECT id AS row_id, track, artist, album, played_seconds, started_at, ended_at FROM track_plays
+    const rows = this.db.prepare(`SELECT id AS row_id, track, artist, album, played_seconds, length_seconds, started_at, ended_at FROM track_plays
       WHERE listen_id IS NULL AND zone_name IS ? AND ended_at >= ? AND started_at < ? ORDER BY started_at, id`)
       .all(st.zone_name, this._since(s), s.tracks[0].started_at.toISOString());
     // Only the run of this album right before the session.
     let i = rows.length;
     while (i > 0 && normalize(rows[i - 1].album) === s.identity) i--;
     const run = rows.slice(i);
-    if (this._startsOver(run, s.tracks) || (run.length && run[0].track === s.tracks[0].track)) return [];
-    return run.map(r => ({ ...r, played: r.played_seconds, started_at: new Date(r.started_at), ended_at: new Date(r.ended_at) }));
+    if (this._startsOver(s, run, s.tracks) || (run.length && run[0].track === s.tracks[0].track)) return [];
+    return run.map(r => ({ ...r, played: r.played_seconds, length: r.length_seconds, started_at: new Date(r.started_at), ended_at: new Date(r.ended_at) }));
   }
 
   _endTrack(st, now) {
@@ -259,9 +321,9 @@ class ListenTracker extends EventEmitter {
       if (!prev) { this.log(`[tracker] ${st.zone_name}: "${s.album}" was removed while playing; not recorded`); return null; }
     } else prev = this._continuedListen(st, s, pickAlbumArtist(s.tracks));
     if (!prev && !s.repeat && !s.folded) s.tracks = [...this._earlierTracks(st, s), ...s.tracks];
-    const played = s.tracks.reduce((a, t) => a + t.played, 0);
-    const counted = new Set(s.tracks.filter(t => t.played >= this.opts.minTrackSeconds).map(t => t.track)).size;
-    const qualifies = counted >= this.opts.minTracks || played >= this.opts.minAlbumMinutes * 60;
+    const check = this._check(s, s.tracks);
+    const { played, counted } = check;
+    const qualifies = check.ok;
     const first = s.tracks[0];
     const last = s.tracks[s.tracks.length - 1];
     const endedAt = (last.ended_at || st.lastPlayedAt || new Date()).toISOString();
@@ -281,7 +343,7 @@ class ListenTracker extends EventEmitter {
       return prev.id;
     }
     if (!qualifies) {
-      this.log(`[tracker] ${st.zone_name}: "${s.album}" not counted (${counted} tracks, ${Math.round(played / 60)} min)`);
+      this.log(`[tracker] ${st.zone_name}: "${s.album}" not counted (${counted} tracks, ${Math.round(played / 60)} min${describe(check)})`);
       return null;
     }
     const albumId = upsertAlbum(this.db, {
@@ -330,9 +392,7 @@ class ListenTracker extends EventEmitter {
     if (!s || s.saved) return;
     const all = st.track ? [...s.tracks, st.track] : s.tracks;
     if (!all.length) return;
-    const played = this._played(st);
-    const counted = new Set(all.filter(t => t.played >= this.opts.minTrackSeconds).map(t => t.track)).size;
-    if (counted < this.opts.minTracks && played < this.opts.minAlbumMinutes * 60) return;
+    if (!this._check(s, all).ok) return;
     const prev = this._continuedListen(st, { ...s, tracks: all }, pickAlbumArtist(all));
     if (prev) { s.saved = prev.id; this.emit('change'); return; } // tracks get added to it when the session ends
     const id = this._record(st, now, 'pending');
@@ -340,10 +400,6 @@ class ListenTracker extends EventEmitter {
     const ev = { id, album: s.album, zone_name: st.zone_name };
     if (this.onPending) try { this.onPending(ev); } catch { /* ignore */ }
     this.emit('pending', ev);
-  }
-
-  _played(st) {
-    return st.session.tracks.reduce((a, t) => a + t.played, 0) + (st.track ? st.track.played : 0);
   }
 
   // Write the session so far as a listen with this status and remember it on
@@ -378,14 +434,15 @@ class ListenTracker extends EventEmitter {
   current(now = new Date()) {
     return [...this.zones.values()].filter(st => st.session).map(st => {
       let played = st.session.tracks.reduce((a, t) => a + t.played, 0);
+      let all = st.session.tracks;
       if (st.track) {
         let cur = st.track.played;
         if (st.playing && st.lastAt) cur += Math.max(0, (now - st.lastAt) / 1000);
         if (st.track.length) cur = Math.min(cur, st.track.length);
         played += cur;
+        all = [...all, { ...st.track, played: cur }];
       }
-      const counted = new Set(st.session.tracks.filter(t => t.played >= this.opts.minTrackSeconds).map(t => t.track)).size;
-      const all = st.track ? [...st.session.tracks, st.track] : st.session.tracks;
+      const check = this._check(st.session, all);
       const albumArtist = pickAlbumArtist(all);
       const t = st.track || st.session.tracks[st.session.tracks.length - 1];
       let seek = null;
@@ -407,7 +464,12 @@ class ListenTracker extends EventEmitter {
         started_at: st.session.started_at.toISOString(),
         played_seconds: Math.round(played),
         // Whether it's already long enough to land in the review queue when it ends.
-        will_count: counted >= this.opts.minTracks || played >= this.opts.minAlbumMinutes * 60,
+        will_count: check.ok,
+        // How it's being counted: by (albumPercent, trackPercent, tracks,
+        // minutes, or fallback when the album's length isn't known yet),
+        // need (seconds or tracks), of (the album's seconds or tracks).
+        counting: { by: check.by, need: check.need == null ? null : check.need, of: check.of == null ? null : check.of,
+          heard: check.heard == null ? null : Math.round(check.heard), tracks_counted: check.counted },
         saved_listen_id: st.session.saved || null,
         saved_status: st.session.saved ? ((this.db.prepare('SELECT status FROM listens WHERE id = ?').get(st.session.saved) || {}).status || null) : null,
       };
@@ -415,4 +477,10 @@ class ListenTracker extends EventEmitter {
   }
 }
 
-module.exports = { ListenTracker, pickAlbumArtist, nowPlayingInfo, DEFAULTS };
+function describe(c) {
+  if (c.by === 'albumPercent') return `, ${Math.round(c.heard / 60)} of ${Math.round(c.need / 60)} min needed`;
+  if (c.by === 'trackPercent') return `, ${c.need} of ${c.of} tracks needed`;
+  return '';
+}
+
+module.exports = { ListenTracker, pickAlbumArtist, nowPlayingInfo, heardSeconds, DEFAULTS, COUNT_BY };

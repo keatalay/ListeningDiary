@@ -166,9 +166,12 @@ These are also on the Settings page; a value saved there wins over the environme
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `MIN_TRACKS` | 3 | Tracks from one album needed to count |
+| `COUNT_BY` | albumPercent | What counts as a listen: `albumPercent`, `trackPercent`, `tracks` or `minutes` |
+| `ALBUM_PERCENT` | 75 | Share of the album's running time to hear (`albumPercent`) |
+| `TRACK_PERCENT` | 75 | Share of the album's tracks to play (`trackPercent`) |
+| `MIN_TRACKS` | 3 | Tracks from one album needed to count (`tracks`, and the percentage modes until the album's length is known) |
 | `MIN_TRACK_SECONDS` | 30 | A track counts after this much play |
-| `MIN_ALBUM_MINUTES` | 15 | Or this much total time on the album |
+| `MIN_ALBUM_MINUTES` | 15 | Minutes on the album needed (`minutes`; with the percentage modes, "or this much" until the album is known) |
 | `SESSION_GAP_MINUTES` | 30 | Idle time that closes a session |
 | `CONTINUE_HOURS` | 6 | How long after a break the same album still continues the listen |
 
