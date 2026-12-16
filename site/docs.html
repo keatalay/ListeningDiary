@@ -186,7 +186,7 @@ docker rm -f fermata   # then run the docker run command above again</code></pre
 <h2 id="counting">What counts as a listen</h2>
 <p>Fermata follows each Roon zone separately and counts only time spent playing.</p>
 <ul>
-  <li>Tracks from the same album in a row form a session. A session becomes a listen once it has played <b>3 tracks</b> (each for at least 30 seconds) or <b>15 minutes</b> in total. Shuffle, playlists and radio don't create listens.</li>
+  <li>Tracks from the same album in a row form a session. By default a session becomes a listen once you've heard <b>75% of the album's running time</b>. Fermata gets the album's length from MusicBrainz or Discogs; until it has it, 3 tracks (each for at least 30 seconds) or 15 minutes count instead. Under <b>Settings</b> you can count by a share of the album's tracks, a number of tracks, or minutes played instead. Shuffle, playlists and radio don't create listens.</li>
   <li>A session ends when another album starts or after 30 minutes of silence.</li>
   <li>Picking the same album up again in the same zone within 6 hours continues the same listen, so dinner or a restart doesn't split it. Starting it again from the first track after a full listen is a new listen.</li>
   <li>Grouping or ungrouping zones in Roon mid-album doesn't split a listen.</li>

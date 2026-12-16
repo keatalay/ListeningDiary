@@ -36,6 +36,19 @@ function startApp({ dataDir, port, roonCore, roonDisabled = false, advertise = p
         else if (!on && ctx.prefetch) { ctx.prefetch.stop(); ctx.prefetch = null; }
       };
       ctx.setPrefetch(prefs.prefetch);
+      // Counting by a share of the album needs its length: with background
+      // lookups off, still look up what's playing (once per album).
+      const asked = new Map(); // album -> when it was last asked about
+      tracker.on('change', () => {
+        if (ctx.prefetch || !/Percent$/.test(tracker.opts.countBy)) return;
+        for (const p of tracker.current()) {
+          if (p.counting.by !== 'fallback') continue;
+          const k = p.album_artist + '\u0001' + p.album;
+          if (Date.now() - (asked.get(k) || 0) < 5 * 60000) continue;
+          asked.set(k, Date.now());
+          require('./mbinfo').albumInfo(db, { artist: p.album_artist, title: p.album }).catch(() => {});
+        }
+      });
       // File credits for albums already looked up (e.g. after updating), so
       // people link across albums without waiting for any lookups.
       const bf = setTimeout(() => {
