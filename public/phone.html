@@ -50,6 +50,21 @@ fetch('/api/phone').then(r => r.json()).then(p => {
     return;
   }
   const url = p.https.url;
+  // A home screen icon always reopens the address it was added from. One added
+  // on the http address can never work offline, and links out of it open in a
+  // sheet that can't add icons, so the only fix is to add it again from Safari.
+  if (standalone) {
+    const host = (tsUrl || url).replace(/^https:\/\//, '');
+    $('steps').innerHTML = `<div class="warn-box"><b>This icon opens the home network address, which can't work offline.</b> A home screen icon always opens the address it was added from, so it needs adding again from the secure address.</div>
+      <ol class="setup-steps">
+        <li>Touch and hold this Fermata icon on the home screen, then <b>Remove App › Delete from Home Screen</b>.</li>
+        <li>${ios ? 'Make sure the certificate is trusted: <b>Settings › General › About › Certificate Trust Settings</b>, <b>' + esc(p.https.ca_name) + '</b> turned on.' : 'Make sure the certificate is installed.'}</li>
+        <li>Open <b>${ios ? 'Safari' : 'the browser'}</b> and go to <b>${esc(host)}/phone</b>. It should say the certificate is trusted.</li>
+        <li>${ios ? 'Tap <b>Share › Add to Home Screen</b>' : 'Choose <b>Add to Home screen</b>'}, open the new icon at home and pair it once.</li>
+      </ol>`;
+    check(p);
+    return;
+  }
   const steps = ios ? `
     <li><a class="btn" href="/fermata.mobileconfig">Download the Certificate</a><br><span class="meta">Tap <b>Allow</b>, then <b>Close</b>.</span></li>
     <li>Open <b>Settings</b>. Tap <b>Profile Downloaded</b> near the top (or <b>General › VPN &amp; Device Management</b>), then <b>Install</b> and enter your passcode.</li>
@@ -79,7 +94,7 @@ async function check(p) {
     try { sw = await navigator.serviceWorker.register('/sw.js'); } catch (e) { swError = e && e.message || String(e); }
   }
   add(location.protocol === 'https:' ? !!sw : null, 'Certificate trusted', sw ? '' : esc(swError || 'Checked on the secure address'));
-  add(standalone, 'Opened from the home screen icon', standalone ? '' : 'This is the browser; the home screen app keeps its own copy');
+  add(standalone && location.protocol === 'https:' ? true : standalone ? false : null, 'Opened from the home screen icon', !standalone ? 'This is the browser; the home screen app keeps its own copy' : location.protocol === 'https:' ? '' : 'But this icon was added from the http address: add it again from the secure one');
   const st = await fetch('/api/status', { credentials: 'same-origin' }).then(r => r.status).catch(() => 0);
   add(st === 200, 'Paired with the diary', st === 401 ? 'Not paired here yet: open your diary and enter a code' : st ? '' : 'Diary not reachable');
   if ('caches' in window) {
