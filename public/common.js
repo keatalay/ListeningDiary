@@ -219,6 +219,18 @@
   LD.on('status', s => { if (!s.offline) { document.documentElement.classList.remove('offline'); const b = document.getElementById('offline-banner'); if (b) b.remove(); } });
 
   renderHeader();
+  // A home screen icon added from the http address keeps opening it, and can
+  // never work offline: point to /phone, which explains adding it again.
+  if (location.protocol === 'http:' && location.pathname !== '/phone'
+      && (navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches))) {
+    fetch('/api/phone').then(r => r.json()).then(p => {
+      if (!p.https && !(p.tailscale && p.tailscale.url)) return;
+      const top = document.getElementById('top');
+      const b = el('div', { class: 'offline-banner', role: 'status' },
+        'This home screen icon opens the home network address, so it can\'t work offline. ', el('a', { href: '/phone' }, 'Fix it ›'));
+      if (top) top.after(b); else document.body.prepend(b);
+    }).catch(() => {});
+  }
   connect();
   refreshStatus();
   // Fallback for when the event stream isn't getting through (it reconnects
