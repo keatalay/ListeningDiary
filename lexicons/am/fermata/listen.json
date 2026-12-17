@@ -1,0 +1,78 @@
+{
+  "lexicon": 1,
+  "id": "am.fermata.listen",
+  "description": "One listen to an album, as kept in a Fermata listening diary: on a record player, a CD, a stream or anything else. See https://fermata.am/atproto.html.",
+  "defs": {
+    "main": {
+      "type": "record",
+      "key": "tid",
+      "description": "A record of one listen to a whole album (or most of one). Records are public: write only the listens the person chose to share.",
+      "record": {
+        "type": "object",
+        "required": ["album", "listenedAt", "createdAt"],
+        "properties": {
+          "album": {
+            "type": "ref",
+            "ref": "am.fermata.defs#album"
+          },
+          "listenedAt": {
+            "type": "string",
+            "format": "datetime",
+            "description": "When the listen started. Write it with the listener's own UTC offset (e.g. '2026-12-17T21:30:00-05:00') so apps can show the day it happened where the listener was. If only the date is known, use midnight local time and set dateOnly."
+          },
+          "dateOnly": {
+            "type": "boolean",
+            "description": "True when only the date of the listen is known. Apps should then ignore the time in listenedAt. Defaults to false."
+          },
+          "format": {
+            "type": "string",
+            "maxLength": 640,
+            "maxGraphemes": 64,
+            "knownValues": ["vinyl", "cd", "cassette", "reel-to-reel", "digital-file", "streaming", "digital", "radio", "live", "other"],
+            "description": "What the album was played from. 'digital' means a digital source when the app can't tell a file from a stream."
+          },
+          "edition": {
+            "type": "ref",
+            "ref": "am.fermata.defs#edition"
+          },
+          "player": {
+            "type": "string",
+            "maxLength": 640,
+            "maxGraphemes": 64,
+            "knownValues": ["roon"],
+            "description": "The player software that noticed the listen, when an app tracked it automatically. Absent for listens the person added by hand."
+          },
+          "service": {
+            "type": "string",
+            "maxLength": 640,
+            "maxGraphemes": 64,
+            "description": "Streaming or download service, as the person named it, e.g. 'Qobuz', 'Bandcamp', 'Apple Music'."
+          },
+          "rating": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "description": "The listener's rating of this listen, in half stars out of five: 1 is half a star, 10 is five stars."
+          },
+          "tags": {
+            "type": "array",
+            "maxLength": 8,
+            "items": { "type": "string", "maxLength": 640, "maxGraphemes": 64 },
+            "description": "The listener's own tags for this listen, as typed (e.g. 'late night', 'first spin'). Not genres."
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 50000,
+            "maxGraphemes": 5000,
+            "description": "The listener's notes about this listen, as plain text."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "datetime",
+            "description": "When this record was written. Client-declared."
+          }
+        }
+      }
+    }
+  }
+}

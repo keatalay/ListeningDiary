@@ -1,0 +1,94 @@
+{
+  "lexicon": 1,
+  "id": "am.fermata.defs",
+  "description": "Shared definitions for Fermata's listening diary records. See https://fermata.am/atproto.html.",
+  "defs": {
+    "album": {
+      "type": "object",
+      "description": "The album that was listened to: the work in general, not one copy of it. Give at least the title and artist; add MusicBrainz and Discogs IDs when known so other apps can match the album.",
+      "required": ["title", "artist"],
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2560,
+          "maxGraphemes": 256,
+          "description": "Album title as shown to people."
+        },
+        "artist": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2560,
+          "maxGraphemes": 256,
+          "description": "Artist credit as shown to people, e.g. 'Miles Davis' or 'Simon & Garfunkel'."
+        },
+        "artists": {
+          "type": "array",
+          "maxLength": 20,
+          "items": { "type": "ref", "ref": "#artist" },
+          "description": "The credited artists one by one, in credit order, with their IDs. Optional; 'artist' is the display form."
+        },
+        "year": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9999,
+          "description": "Year the album was first released."
+        },
+        "mbReleaseGroupId": {
+          "type": "string",
+          "maxLength": 36,
+          "description": "MusicBrainz release group MBID (a lowercase UUID, without any prefix)."
+        },
+        "discogsMasterId": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Discogs master release ID."
+        }
+      }
+    },
+    "artist": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2560,
+          "maxGraphemes": 256
+        },
+        "mbArtistId": {
+          "type": "string",
+          "maxLength": 36,
+          "description": "MusicBrainz artist MBID (a lowercase UUID, without any prefix)."
+        },
+        "discogsArtistId": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Discogs artist ID."
+        }
+      }
+    },
+    "edition": {
+      "type": "object",
+      "description": "The specific release or pressing that was played, such as one vinyl reissue of an album. Every property is optional.",
+      "properties": {
+        "mbReleaseId": {
+          "type": "string",
+          "maxLength": 36,
+          "description": "MusicBrainz release MBID (a lowercase UUID, without any prefix)."
+        },
+        "discogsReleaseId": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Discogs release ID."
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 3000,
+          "maxGraphemes": 300,
+          "description": "Human-readable description of the edition, e.g. 'Vinyl, LP, Reissue · Blue Note BLP 1577 · US · 1958'."
+        }
+      }
+    }
+  }
+}
