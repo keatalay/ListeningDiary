@@ -22,6 +22,9 @@
   <p class="muted lede" id="where">These settings are kept with your diary, so they apply on every Mac and device that uses it.</p>
   <p class="saved" id="saved" role="status" aria-live="polite"></p>
 
+  <h2>Diary</h2>
+  <div id="diary-settings"></div>
+
   <h2>Album Pages</h2>
   <div id="album-settings"></div>
 
@@ -44,6 +47,7 @@ let cur = null, defaults = {}, limits = {};
 const fields = {}; // key -> { input, kind }
 
 const TOGGLES = {
+  diaryPlayDetails: ['diary-settings', 'Show tracks and time played', 'List how many tracks a Roon listen played, and for how long, on its line in the diary. They’re always on the listen’s own page.'],
   checkHeardTracks: ['album-settings', 'Check off tracks you’ve heard', 'Mark tracks played in Roon with a ✓ in an album’s track list.'],
   prefetch: ['lookup-settings', 'Look up albums in the background', 'Fetch MusicBrainz, Discogs and Wikipedia details for albums before you open them, so their pages load right away. When off, albums are looked up as you open them.'],
 };

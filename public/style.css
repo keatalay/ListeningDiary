@@ -298,7 +298,27 @@ main.pair label { font-weight: 600; margin-top: 10px; }
 .diary-title { font-size: 1.5rem; margin: 8px 0 0; }
 .genre-tag { display: inline-block; margin-left: 8px; padding: 0 8px; font-size: 0.78rem; line-height: 1.6; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; cursor: pointer; vertical-align: 1px; }
 .genre-tag:hover { color: var(--fg); border-color: var(--accent); }
-#genre { max-width: 220px; }
+#genre, #tag { max-width: 220px; }
+/* Tags typed on listens: filled chips, unlike the outlined genre tags */
+.listen-tags { margin-top: 5px; display: flex; flex-wrap: wrap; gap: 5px; }
+.tag-chip { display: inline-flex; align-items: center; gap: 2px; padding: 0 9px; font-size: 0.78rem; line-height: 1.7; color: var(--fg); background: var(--accent-soft); border: 1px solid transparent; border-radius: 99px; cursor: pointer; }
+.tag-chip::before { content: '#'; color: var(--accent); margin-right: 1px; }
+.listen-tags .tag-chip:hover, .tag-chip.on { border-color: var(--accent); }
+/* Tag entry on a listen's page */
+.tag-input { position: relative; }
+.tag-field { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; min-height: 42px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); cursor: text; }
+.tag-field:focus-within { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+.tag-field .tag-chips { display: contents; }
+.tag-field .tag-chip { font-size: 0.85rem; cursor: default; padding-right: 3px; }
+.tag-field .tag-entry { flex: 1 1 120px; min-width: 120px; width: auto; border: 0; padding: 3px 4px; background: transparent; }
+.tag-field .tag-entry:focus { outline: none; }
+.tag-x { border: 0; background: none; color: var(--muted); font: inherit; font-size: 1rem; line-height: 1; padding: 0 4px; cursor: pointer; border-radius: 99px; }
+.tag-x:hover { color: var(--fg); }
+.tag-menu { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px; list-style: none; background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.18); max-height: 260px; overflow-y: auto; }
+.tag-menu li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 10px; border-radius: 6px; cursor: pointer; }
+.tag-menu li[aria-selected=true], .tag-menu li:hover { background: var(--accent-soft); }
+.tag-menu li .n { color: var(--muted); font-size: 0.85rem; }
+.tag-menu li.new span:first-child { color: var(--accent); }
 
 /* The month timeline starts beside the diary, not beside Now Playing */
 .diary-top { grid-column: 1; grid-row: 1; }
@@ -409,7 +429,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   /* Diary: search on its own row, filters below; the bar scrolls away rather than eating the screen */
   .toolbar { position: static; flex-wrap: wrap; }
   .toolbar input { flex: 1 1 50%; min-width: 0; }
-  .toolbar select, #genre { flex: 1 1 40%; min-width: 0; max-width: none; padding-left: 10px; padding-right: 28px; background-position: right 10px center; }
+  .toolbar select, #genre, #tag { flex: 1 1 40%; min-width: 0; max-width: none; padding-left: 10px; padding-right: 28px; background-position: right 10px center; }
   .toolbar #jump { flex: 0 0 124px; order: -1; }
   .toolbar #q { order: -2; }
   .np-card { gap: 12px; padding: 10px; align-items: flex-start; }

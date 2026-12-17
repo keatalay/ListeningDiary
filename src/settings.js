@@ -8,6 +8,8 @@ const { DEFAULTS: TRACKER, COUNT_BY } = require('./tracker');
 const DEFS = {
   // Album pages: check off tracks heard in Roon in the track list.
   checkHeardTracks: { type: 'bool', default: false },
+  // Diary: show how many tracks and how long a Roon listen played on its row.
+  diaryPlayDetails: { type: 'bool', default: false },
   // Look albums up on MusicBrainz and Discogs in the background.
   prefetch: { type: 'bool', default: process.env.PREFETCH !== '0' },
   // Listen counting (src/tracker.js). countBy picks the criterion; the

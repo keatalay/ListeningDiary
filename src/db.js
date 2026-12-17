@@ -4,6 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const Database = require('better-sqlite3');
+const { tagWhere, TAGS_COLUMN } = require('./tags');
 
 const BASE_SCHEMA = `
 CREATE TABLE IF NOT EXISTS albums (
@@ -141,7 +142,7 @@ function insertListen(db, l) {
 // taken from the last row of the previous page, or forward (newer) with
 // (after, afterId) from the first row. q matches artist/album words; format
 // is a listen format id ('roon', 'vinyl', ...).
-function listListens(db, { limit = 200, before = null, beforeId = null, after = null, afterId = null, status = 'accepted', q = null, format = null, genre = null, albumId = null } = {}) {
+function listListens(db, { limit = 200, before = null, beforeId = null, after = null, afterId = null, status = 'accepted', q = null, format = null, genre = null, tag = null, albumId = null } = {}) {
   const where = ['l.status = @status'];
   const p = { status, limit };
   if (after) {
@@ -156,10 +157,12 @@ function listListens(db, { limit = 200, before = null, beforeId = null, after = 
   }
   if (format) { p.format = format; where.push('l.format = @format'); }
   where.push(...genreWhere(genre, p));
+  where.push(...tagWhere(tag, p));
   if (albumId != null) { p.albumId = Number(albumId); where.push('l.album_id = @albumId'); }
   where.push(...searchWhere(q, p));
   const rows = db.prepare(`SELECT l.*, a.title AS album_title, a.artist AS album_artist, a.year, a.artwork_url, a.genres,
-      (SELECT json_group_array(id) FROM (SELECT id FROM listen_photos ph WHERE ph.listen_id = l.id ORDER BY id)) AS photo_ids
+      (SELECT json_group_array(id) FROM (SELECT id FROM listen_photos ph WHERE ph.listen_id = l.id ORDER BY id)) AS photo_ids,
+      ${TAGS_COLUMN}
     FROM listens l JOIN albums a ON a.id = l.album_id
     WHERE ${where.join(' AND ')}
     ORDER BY l.listened_at ${after ? 'ASC' : 'DESC'}, l.id ${after ? 'ASC' : 'DESC'} LIMIT @limit`).all(p);
@@ -188,11 +191,12 @@ function searchWhere(q, p) {
 
 // Month by month listen counts ('YYYY-MM', local time of this machine), for
 // jumping around years of history. Same filters as listListens.
-function listenMonths(db, { status = 'accepted', q = null, format = null, genre = null } = {}) {
+function listenMonths(db, { status = 'accepted', q = null, format = null, genre = null, tag = null } = {}) {
   const p = { status };
   const where = ['l.status = @status'];
   if (format) { p.format = format; where.push('l.format = @format'); }
   where.push(...genreWhere(genre, p));
+  where.push(...tagWhere(tag, p));
   where.push(...searchWhere(q, p));
   return db.prepare(`SELECT CASE WHEN length(l.listened_at) = 10 THEN substr(l.listened_at, 1, 7)
         ELSE strftime('%Y-%m', l.listened_at, 'localtime') END AS month, COUNT(*) AS count

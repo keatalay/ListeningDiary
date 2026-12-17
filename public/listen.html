@@ -25,6 +25,8 @@
   <form id="form" autocomplete="off">
     <label for="service">Where / how</label>
     <input id="service" maxlength="200" placeholder="e.g. headphones, friend's turntable, late night">
+    <label for="tags-box">Tags</label>
+    <div id="tags-box" class="tag-input"></div>
     <label for="notes">Notes</label>
     <textarea id="notes" maxlength="2000" rows="6" placeholder="What stood out?"></textarea>
     <div id="photos"></div>
@@ -122,8 +124,10 @@ document.getElementById('format').addEventListener('change', () => {
   picker.setFormat($('format').value);
 });
 
-let photoStrip = null;
+let photoStrip = null, tagBox = null;
 function fillForm() {
+  if (!tagBox) tagBox = LD.tagInput($('tags-box'), { placeholder: 'e.g. road trip, first spin, with Dad', onChange: () => changed(0) });
+  tagBox.set(l.tags || []);
   $('notes').value = l.notes || '';
   if (!photoStrip) photoStrip = LD.photoStrip($('photos'), l.id, { editable: true });
   $('service').value = l.service || '';
@@ -154,7 +158,7 @@ async function save() {
   clearTimeout(saveTimer);
   if (!dirty || !l) return;
   if (saving) { await saving; if (!dirty) return; }
-  const body = { notes: $('notes').value, service: $('service').value };
+  const body = { notes: $('notes').value, service: $('service').value, tags: tagBox ? tagBox.tags : undefined };
   if (l.source === 'manual') {
     if (!$('date').value) { state('Enter a date to save.', 'err'); return; }
     body.format = $('format').value;
@@ -163,6 +167,7 @@ async function save() {
   }
   dirty = false;
   state('Saving…');
+  if (tagBox) tagBox.refresh(); // a new tag joins the suggestions
   saving = LD.api('/api/listens/' + l.id, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     .then(r => { Object.assign(l, r); if (!dirty) state('✓ Saved at ' + LD.fmtTime.format(new Date()), 'ok'); })
     .catch(err => { dirty = true; state('Not saved: ' + err.message, 'err'); $('retry').hidden = false; })
@@ -170,7 +175,7 @@ async function save() {
   return saving;
 }
 $('retry').onclick = () => save();
-const ownField = e => !e.target.closest('.pressing-tools'); // the pressing filter box isn't part of the listen
+const ownField = e => !e.target.closest('.pressing-tools, .tag-input'); // tags save themselves on add/remove // the pressing filter box isn't part of the listen
 $('form').addEventListener('input', e => { if (ownField(e)) changed(); });
 $('form').addEventListener('change', e => { if (ownField(e)) changed(200); });
 $('form').addEventListener('focusout', () => { if (dirty) save(); });

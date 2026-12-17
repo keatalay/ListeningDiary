@@ -3,6 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const express = require('express');
 const { listListens, listenMonths, listGenres, listAlbums, albumDetail, countPending, acceptListens, rejectListens } = require('./db');
+const { listTags, listenTags, setListenTags } = require('./tags');
 const { albumInfo } = require('./mbinfo');
 const { albumAbout } = require('./wikipedia');
 const { otherAlbumCounts, infoPeople } = require('./people');
@@ -76,16 +77,18 @@ function createServer(ctx) {
   const listFilters = q => ({
     before: q.before || null, beforeId: q.before_id != null && q.before_id !== '' ? Number(q.before_id) : null,
     after: q.after || null, afterId: q.after_id != null && q.after_id !== '' ? Number(q.after_id) : null,
-    q: q.q || null, format: q.format || null, genre: q.genre || null,
+    q: q.q || null, format: q.format || null, genre: q.genre || null, tag: q.tag || null,
   });
   app.get('/api/listens', (req, res) => {
     const limit = Math.min(Number(req.query.limit) || 200, 1000);
     res.json(listListens(ctx.db, { limit, ...listFilters(req.query) }));
   });
   app.get('/api/listens/months', (req, res) => {
-    res.json(listenMonths(ctx.db, { q: req.query.q || null, format: req.query.format || null, genre: req.query.genre || null }));
+    res.json(listenMonths(ctx.db, { q: req.query.q || null, format: req.query.format || null, genre: req.query.genre || null, tag: req.query.tag || null }));
   });
   app.get('/api/genres', (req, res) => res.json(listGenres(ctx.db)));
+  // Tags typed on listens, most used first (for the diary filter and autocomplete).
+  app.get('/api/tags', (req, res) => res.json(listTags(ctx.db)));
 
   // ---- Stats ---------------------------------------------------------------
   // ?from=&to= (YYYY-MM-DD, inclusive, local days), format, genre, source, grain.
@@ -137,6 +140,7 @@ function createServer(ctx) {
       FROM listens l JOIN albums a ON a.id = l.album_id WHERE l.id = ?`).get(Number(req.params.id));
     if (!l) return res.status(404).json({ error: 'no such listen' });
     l.tracks = ctx.db.prepare('SELECT track, artist, played_seconds, length_seconds, started_at FROM track_plays WHERE listen_id = ? ORDER BY started_at, id').all(l.id);
+    l.tags = listenTags(ctx.db, l.id);
     l.other_listens = ctx.db.prepare("SELECT id, listened_at, format, source FROM listens WHERE album_id = ? AND id != ? AND status = 'accepted' ORDER BY listened_at DESC").all(l.album_id, l.id);
     res.json(l);
   });
@@ -163,9 +167,11 @@ function createServer(ctx) {
       set.discogs_release_id = b.discogs_release_id ? parseInt(b.discogs_release_id, 10) || null : null;
       set.edition = set.discogs_release_id ? text(b.edition, 300) : null;
     }
+    if ('tags' in b && !Array.isArray(b.tags)) return res.status(400).json({ error: 'tags must be a list' });
     const cols = Object.keys(set);
     if (cols.length) ctx.db.prepare(`UPDATE listens SET ${cols.map(c => c + ' = @' + c).join(', ')} WHERE id = @id`).run({ ...set, id: l.id });
-    res.json(ctx.db.prepare('SELECT * FROM listens WHERE id = ?').get(l.id));
+    if ('tags' in b) setListenTags(ctx.db, l.id, b.tags);
+    res.json({ ...ctx.db.prepare('SELECT * FROM listens WHERE id = ?').get(l.id), tags: listenTags(ctx.db, l.id) });
   });
 
   // Remove a listen (e.g. one the tracker shouldn't have counted).
