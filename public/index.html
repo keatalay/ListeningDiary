@@ -32,6 +32,9 @@
     <select id="genre" aria-label="Genre">
       <option value="">All genres</option>
     </select>
+    <select id="tag" aria-label="Tag">
+      <option value="">All tags</option>
+    </select>
     <select id="jump" aria-label="Jump to month"><option value="">Jump to…</option></select>
   </div>
   <div class="loadmore" id="newer" hidden><button class="btn secondary small" id="newer-btn">Show newer listens</button> <button class="linkbtn" id="latest-btn" style="margin-left:14px">Back to latest</button></div>
@@ -95,12 +98,20 @@ LD.on('status', s => {
 // ---- Diary list ---------------------------------------------------------------
 // items: listens loaded so far, newest first. anchor: when jumped to a month,
 // the ISO time the list starts before (so newer ones aren't loaded yet).
-const state = { items: [], anchor: null, hasOlder: true, hasNewer: false, loading: false, q: '', format: '', genre: '' };
+const state = { items: [], anchor: null, hasOlder: true, hasNewer: false, loading: false, q: '', format: '', genre: '', tag: '' };
+// Settings page choices that change how rows look (diaryPlayDetails).
+let prefs = {};
+const loadPrefs = fresh => LD.settings(fresh).then(s => {
+  const changedShown = !!s.diaryPlayDetails !== !!prefs.diaryPlayDetails;
+  prefs = s || {};
+  if (changedShown && state.items.length) render();
+});
 const params = extra => {
   const p = new URLSearchParams({ limit: PAGE, ...extra });
   if (state.q) p.set('q', state.q);
   if (state.format) p.set('format', state.format);
   if (state.genre) p.set('genre', state.genre);
+  if (state.tag) p.set('tag', state.tag);
   return p;
 };
 const monthKey = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
@@ -143,7 +154,7 @@ function render() {
   $('newer').hidden = !state.hasNewer;
   $('older-status').textContent = state.hasOlder ? '' : (state.items.length > 20 ? 'That’s everything.' : '');
   if (!state.items.length) {
-    root.replaceChildren(el('p', { class: 'empty muted' }, state.q || state.format || state.genre
+    root.replaceChildren(el('p', { class: 'empty muted' }, state.q || state.format || state.genre || state.tag
       ? 'No listens match.'
       : 'No listens yet. Albums you play in Roon appear under “Heard in Roon” first; you can also add one by hand.'));
     return;
@@ -207,9 +218,10 @@ function row(l) {
     formats.join(', '),
     l.service || null,
     l.zone_name || null,
-    n === 1 && l.tracks_played ? LD.plural(l.tracks_played, 'track') : null,
-    n === 1 && l.played_seconds ? LD.fmtMinutes(l.played_seconds) : null,
+    prefs.diaryPlayDetails && n === 1 && l.tracks_played ? LD.plural(l.tracks_played, 'track') : null,
+    prefs.diaryPlayDetails && n === 1 && l.played_seconds ? LD.fmtMinutes(l.played_seconds) : null,
   ].filter(Boolean).join(' · ');
+  const tags = tagChips(l.repeats);
   return el('li', {}, el('a', { class: 'item', href: '/album/' + l.album_id },
     LD.cover(l.artwork_url, 120),
     el('div', { class: 'info' },
@@ -217,6 +229,7 @@ function row(l) {
         n > 1 ? el('span', { class: 'repeat', title: `Listened ${n} times this day` }, `×${n}`) : null),
       el('div', { class: 'artist' }, l.album_artist, ...genreTags(l)),
       el('div', { class: 'meta' }, meta),
+      tags.length ? el('div', { class: 'listen-tags' }, ...tags) : null,
       ...l.repeats.filter(r => r.notes || photoIds(r).length).map(noteLink))));
 }
 
@@ -225,6 +238,17 @@ function genreTags(l) {
   return LD.topGenres(l.genres).map(g => el('span', { class: 'genre-tag', role: 'button', tabindex: '0', title: `Show only ${LD.genreLabel(g)}`,
     onclick: e => { e.preventDefault(); e.stopPropagation(); setGenre(g); },
     onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); setGenre(g); } } }, LD.genreLabel(g)));
+}
+
+// Tags typed on the listen(s) in this row; clicking one filters the diary by it.
+const listenTagNames = r => { try { return JSON.parse(r.tags || '[]') || []; } catch { return []; } };
+function tagChips(repeats) {
+  const seen = new Map();
+  for (const r of repeats) for (const t of listenTagNames(r)) if (!seen.has(t.toLowerCase())) seen.set(t.toLowerCase(), t);
+  return [...seen.values()].map(t => el('span', { class: 'tag-chip' + (state.tag && state.tag.toLowerCase() === t.toLowerCase() ? ' on' : ''),
+    role: 'button', tabindex: '0', title: `Show only listens tagged “${t}”`,
+    onclick: e => { e.preventDefault(); e.stopPropagation(); setTag(t); },
+    onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); setTag(t); } } }, t));
 }
 
 // A listen's note, cut to two lines; it opens that listen's page (the row
@@ -337,6 +361,33 @@ $('genre').hidden = true;
 $('genre').onchange = () => setGenre($('genre').value);
 loadGenres();
 LD.on('changed', loadGenres);
+// Tags typed on listens (listen pages).
+let tagsLoaded = [];
+function tagOption(name, n) { return el('option', { value: name }, n == null ? name : `${name} (${n})`); }
+function loadTags() {
+  return LD.api('/api/tags').then(ts => {
+    ts = ts.filter(t => t.listens > 0);
+    if (JSON.stringify(ts) === JSON.stringify(tagsLoaded)) return;
+    tagsLoaded = ts;
+    const cur = state.tag;
+    $('tag').replaceChildren(el('option', { value: '' }, 'All tags'), ...ts.map(t => tagOption(t.tag, t.listens)));
+    if (cur && !ts.some(t => t.tag.toLowerCase() === cur.toLowerCase())) $('tag').append(tagOption(cur));
+    $('tag').value = (ts.find(t => t.tag.toLowerCase() === cur.toLowerCase()) || { tag: cur }).tag;
+    $('tag').hidden = !ts.length && !cur;
+  }).catch(() => {});
+}
+function setTag(t) {
+  const known = tagsLoaded.find(x => x.tag.toLowerCase() === (t || '').toLowerCase());
+  if (t && !known) { $('tag').append(tagOption(t)); $('tag').hidden = false; }
+  t = known ? known.tag : t;
+  $('tag').value = t; state.tag = t; state.anchor = null; reload(); loadMonths();
+  $('diary-title').scrollIntoView({ block: 'start' });
+}
+$('tag').hidden = true;
+$('tag').onchange = () => setTag($('tag').value);
+loadTags();
+LD.on('changed', loadTags);
+LD.on('changed', () => loadPrefs(true));
 $('newer-btn').onclick = loadNewer;
 $('latest-btn').onclick = () => { state.anchor = null; reload(); window.scrollTo({ top: 0 }); };
 
@@ -352,7 +403,13 @@ if (startGenre) {
   $('genre').append(el('option', { value: state.genre }, LD.genreLabel(state.genre)));
   $('genre').value = state.genre; $('genre').hidden = false;
 }
-reload().then(loadMonths);
+// Opened from a tag elsewhere: /?tag=road%20trip
+const startTag = new URLSearchParams(location.search).get('tag');
+if (startTag) {
+  state.tag = startTag;
+  $('tag').append(tagOption(startTag)); $('tag').value = startTag; $('tag').hidden = false;
+}
+loadPrefs().then(() => reload()).then(loadMonths);
 });
 </script>
 </body>

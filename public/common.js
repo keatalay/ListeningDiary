@@ -264,6 +264,84 @@
     return settingsP;
   };
 
+  // Tag entry: chips for the tags given, a text box, and a dropdown of tags
+  // already used elsewhere that match what's typed. Enter, Tab or a comma adds
+  // what's typed (an existing tag keeps its spelling); Backspace in an empty
+  // box removes the last chip. onChange(tags) after every add or remove.
+  LD.tagInput = function (box, { tags = [], onChange = () => {}, placeholder = 'Add a tag' } = {}) {
+    let list = [...tags], known = null, active = -1, shown = [];
+    const id = 'tagopts-' + Math.random().toString(36).slice(2, 8);
+    const input = el('input', { class: 'tag-entry', type: 'text', maxlength: '40', autocomplete: 'off', spellcheck: 'false',
+      role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': 'false', 'aria-controls': id, 'aria-label': 'Tags' });
+    const chips = el('span', { class: 'tag-chips' });
+    const menu = el('ul', { class: 'tag-menu', id, role: 'listbox', hidden: '' });
+    const field = el('div', { class: 'tag-field', onclick: e => { if (e.target === field || e.target === chips) input.focus(); } }, chips, input);
+    box.replaceChildren(field, menu);
+    const lower = t => t.toLowerCase();
+    const has = t => list.some(x => lower(x) === lower(t));
+    const fetchKnown = () => (known = LD.api('/api/tags').then(ts => ts.map(t => ({ tag: t.tag, n: t.listens }))).catch(() => { known = null; return []; }));
+    function drawChips() {
+      chips.replaceChildren(...list.map(t => el('span', { class: 'tag-chip' }, t,
+        el('button', { type: 'button', class: 'tag-x', 'aria-label': `Remove ${t}`, title: 'Remove',
+          onclick: e => { e.stopPropagation(); remove(t); input.focus(); } }, '×'))));
+      input.placeholder = list.length ? '' : placeholder;
+    }
+    function add(raw) {
+      const t = String(raw || '').replace(/[\s,]+/g, ' ').trim().slice(0, 40).trim();
+      input.value = '';
+      if (!t || has(t)) { close(); return; }
+      list.push(t); drawChips(); close(); onChange([...list]);
+    }
+    function remove(t) { list = list.filter(x => x !== t); drawChips(); onChange([...list]); }
+    function close() { menu.hidden = true; input.setAttribute('aria-expanded', 'false'); active = -1; shown = []; }
+    function highlight() {
+      [...menu.children].forEach((li, i) => li.setAttribute('aria-selected', String(i === active)));
+      input.setAttribute('aria-activedescendant', active >= 0 ? `${id}-${active}` : '');
+    }
+    async function open() {
+      const q = input.value.replace(/[\s,]+/g, ' ').trim();
+      const ks = await (known || fetchKnown());
+      const ql = lower(q);
+      const matches = ks.filter(k => !has(k.tag) && (!ql || lower(k.tag).includes(ql)))
+        .sort((a, b) => (lower(b.tag).startsWith(ql) - lower(a.tag).startsWith(ql)) || b.n - a.n).slice(0, 8);
+      const exact = ks.some(k => lower(k.tag) === ql);
+      shown = matches.map(k => ({ tag: k.tag, label: k.tag, n: k.n }));
+      if (q && !exact && !has(q)) shown.push({ tag: q, label: `Add “${q}”`, isNew: true });
+      if (!shown.length || document.activeElement !== input) { close(); return; }
+      active = q ? 0 : -1;
+      menu.replaceChildren(...shown.map((o, i) => el('li', { id: `${id}-${i}`, role: 'option', class: o.isNew ? 'new' : '',
+        onmousedown: e => { e.preventDefault(); add(o.tag); input.focus(); } },
+        el('span', {}, o.label), o.n ? el('span', { class: 'n' }, LD.plural(o.n, 'listen')) : null)));
+      menu.hidden = false; input.setAttribute('aria-expanded', 'true'); highlight();
+    }
+    input.addEventListener('input', e => { e.stopPropagation(); if (/,/.test(input.value)) { input.value.split(',').slice(0, -1).forEach(add); input.value = input.value.split(',').pop(); } open(); });
+    input.addEventListener('change', e => e.stopPropagation());
+    input.addEventListener('focus', open);
+    input.addEventListener('blur', () => { if (input.value.trim()) add(input.value); close(); });
+    input.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        if (menu.hidden) { open(); e.preventDefault(); return; }
+        e.preventDefault();
+        active = (active + (e.key === 'ArrowDown' ? 1 : -1) + shown.length + 1) % (shown.length + 1);
+        if (active === shown.length) active = -1;
+        highlight();
+      } else if (e.key === 'Enter' || (e.key === 'Tab' && input.value.trim())) {
+        if (!input.value.trim() && active < 0) return;
+        e.preventDefault();
+        add(active >= 0 && shown[active] ? shown[active].tag : (shown.find(o => !o.isNew && lower(o.tag) === lower(input.value.trim())) || { tag: input.value }).tag);
+        open();
+      } else if (e.key === 'Escape' && !menu.hidden) { e.preventDefault(); e.stopPropagation(); close(); }
+      else if (e.key === 'Backspace' && !input.value && list.length) remove(list[list.length - 1]);
+    });
+    drawChips();
+    return {
+      get tags() { return [...list]; },
+      set(tags) { list = [...(tags || [])]; drawChips(); },
+      refresh() { known = null; },
+      focused: () => document.activeElement === input,
+    };
+  };
+
   // Same normalization as src/stars.js, so a star finds its track.
   LD.trackKey = t => String(t || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   // stars: { keys: Set of track keys, toggle(title, starred) → Promise }
