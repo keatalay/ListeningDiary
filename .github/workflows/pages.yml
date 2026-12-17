@@ -1,11 +1,11 @@
-# Publishes the website in site/ to GitHub Pages whenever it changes on main.
+# Publishes the website in site/ (plus the Lexicon schemas in lexicons/) to GitHub Pages whenever it changes on main.
 # One-time setup: Settings > Pages > Source "GitHub Actions".
 name: Website
 
 on:
   push:
     branches: [main]
-    paths: ['site/**', '.github/workflows/pages.yml']
+    paths: ['site/**', 'lexicons/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -26,6 +26,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/configure-pages@v5
+      # Serve the Lexicon schemas at fermata.am/lexicons/<nsid>.json; lexicons/ is their source.
+      - name: Copy Lexicon schemas
+        run: |
+          mkdir -p site/lexicons
+          for f in lexicons/am/fermata/*.json; do cp "$f" "site/lexicons/am.fermata.$(basename "$f")"; done
       - uses: actions/upload-pages-artifact@v4
         with:
           path: site

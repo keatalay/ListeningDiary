@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Listen records on the AT Protocol · Fermata</title>
+<meta name="description" content="am.fermata.listen: an open AT Protocol record for one listen to an album, on vinyl, CD, a stream or anything else.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Fermata">
+<meta property="og:title" content="Fermata listen records on the AT Protocol">
+<meta property="og:description" content="am.fermata.listen: an open AT Protocol record for one listen to an album, on vinyl, CD, a stream or anything else.">
+<meta property="og:url" content="https://fermata.am/atproto.html">
+<meta property="og:image" content="https://fermata.am/img/og-icon.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="1200">
+<meta property="og:image:alt" content="The Fermata app icon">
+<meta name="twitter:card" content="summary">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script data-goatcounter="https://fermata.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+</head>
+<body>
+<header class="top"><div class="in">
+  <a class="brand" href="./"><svg viewBox="0 0 100 100" aria-hidden="true"><path d="M4,78 C4,36 25,18 50,18 C75,18 96,36 96,78 L84,78 C82,48 70,34 50,34 C30,34 18,48 16,78 Z"/><circle cx="50" cy="70" r="11"/></svg>Fermata</a>
+  <nav><a href="docs.html">Docs</a><a href="./#download">Download</a><a href="https://github.com/keatalay/ListeningDiary">GitHub</a></nav>
+</div></header>
+
+<div class="docs">
+<aside>
+  <a href="#overview">Overview</a>
+  <a href="#example">An example</a>
+  <a href="#fields">Fields</a>
+  <a href="#album">Album and edition</a>
+  <a href="#writing">Writing listens</a>
+  <a href="#reading">Reading listens</a>
+  <a href="#teal">teal.fm plays</a>
+  <a href="#schema">Schema files</a>
+  <a href="#stability">Stability</a>
+</aside>
+
+<article>
+<h1>Listen records on the AT Protocol</h1>
+<p><code>am.fermata.listen</code> is an open record type for one listen to an album: a record on the turntable, a CD, a stream, a cassette in the car. Any app can write it and any app can read it.</p>
+
+<div class="note"><p><b>Draft.</b> This design is open for comments and may still change. Fermata doesn't write these records yet, and the schema isn't published on the network yet. This note goes away when it is, and from then on the record only changes in the ways described under <a href="#stability">Stability</a>.</p></div>
+
+<h2 id="overview">Overview</h2>
+<p>The <a href="https://atproto.com">AT Protocol</a> is the open network behind Bluesky. Every account has its own data repository, and apps can store their own kinds of records there, described by a schema called a Lexicon. Records belong to the person, not the app: they stay in the person's repository, and any app can read them.</p>
+<p>Fermata keeps your diary on your own Mac. If you choose to share a listen, Fermata will also write it to your AT Protocol account as an <code>am.fermata.listen</code> record. Friends' apps can then show it in a listening feed, or show what they thought of an album you have open.</p>
+<p>Other music records on the network, such as teal.fm's plays, describe one streamed track at a time. A Fermata listen describes a whole album, however it was played, with the details record collectors care about: which pressing, the format, a rating, tags and notes.</p>
+<div class="note"><p><b>Records are public.</b> Anything in an AT Protocol repository can be read by anyone. Share only listens you're happy for others to see. Deleting a record removes it from your repository, but apps that already read it may keep a copy.</p></div>
+
+<h2 id="example">An example</h2>
+<p>A vinyl listen with a pressing, a rating, a tag and a note (the IDs are for illustration):</p>
+<pre><code>{
+  "$type": "am.fermata.listen",
+  "album": {
+    "title": "Blue Train",
+    "artist": "John Coltrane",
+    "artists": [
+      { "name": "John Coltrane",
+        "mbArtistId": "b625448e-bf4a-41c3-a421-72ad46cdb831",
+        "discogsArtistId": 97545 }
+    ],
+    "year": 1958,
+    "mbReleaseGroupId": "…",
+    "discogsMasterId": 30219
+  },
+  "edition": {
+    "discogsReleaseId": 1234567,
+    "summary": "Vinyl, LP, Reissue · Blue Note BLP 1577 · US · 1958"
+  },
+  "listenedAt": "2026-12-17T21:30:00-05:00",
+  "format": "vinyl",
+  "rating": 9,
+  "tags": ["late night"],
+  "notes": "Lee Morgan's solo on the title track.",
+  "createdAt": "2026-12-17T23:05:12.000Z"
+}</code></pre>
+<p>The smallest valid listen needs only the album's title and artist and two times:</p>
+<pre><code>{
+  "$type": "am.fermata.listen",
+  "album": { "title": "Kind of Blue", "artist": "Miles Davis" },
+  "listenedAt": "2026-12-16T00:00:00+01:00",
+  "dateOnly": true,
+  "createdAt": "2026-12-17T10:00:00.000Z"
+}</code></pre>
+
+<h2 id="fields">Fields</h2>
+<p>Required fields are marked. Everything else is optional: leave a field out rather than writing an empty value.</p>
+<dl>
+  <dt><code>album</code> · required</dt>
+  <dd>The album that was played. See <a href="#album">Album and edition</a>.</dd>
+  <dt><code>listenedAt</code> · required</dt>
+  <dd>When the listen started, as an AT Protocol datetime. Write it with the listener's own UTC offset, for example <code>2026-12-17T21:30:00-05:00</code>, so apps can show the day it happened where the listener was.</dd>
+  <dt><code>dateOnly</code></dt>
+  <dd><code>true</code> when only the day is known, as with a record played "sometime on Sunday". Write midnight local time in <code>listenedAt</code>; apps should then show the date and not the time.</dd>
+  <dt><code>format</code></dt>
+  <dd>What the album was played from. Known values are <code>vinyl</code>, <code>cd</code>, <code>cassette</code>, <code>reel-to-reel</code>, <code>digital-file</code>, <code>streaming</code>, <code>digital</code> (digital, but the app can't tell a file from a stream), <code>radio</code>, <code>live</code> and <code>other</code>. The list is open, so apps should show an unfamiliar value as it is rather than reject it.</dd>
+  <dt><code>edition</code></dt>
+  <dd>The specific release or pressing that was played. See <a href="#album">Album and edition</a>.</dd>
+  <dt><code>player</code></dt>
+  <dd>The player software that noticed the listen, when an app tracked it automatically; <code>roon</code> for listens Fermata heard in Roon. Absent for listens the person added by hand.</dd>
+  <dt><code>service</code></dt>
+  <dd>The streaming or download service, as the person named it, such as <code>Qobuz</code> or <code>Bandcamp</code>. Up to 64 characters.</dd>
+  <dt><code>rating</code></dt>
+  <dd>The listener's rating, in half stars out of five: <code>1</code> is half a star and <code>10</code> is five stars. An app with whole stars only writes even numbers.</dd>
+  <dt><code>tags</code></dt>
+  <dd>Up to 8 of the listener's own tags, as typed, each up to 64 characters. These are personal labels like "late night" or "first spin", not genres.</dd>
+  <dt><code>notes</code></dt>
+  <dd>The listener's notes, as plain text, up to 5,000 characters.</dd>
+  <dt><code>createdAt</code> · required</dt>
+  <dd>When the record was written. This is not when the listen happened; that's <code>listenedAt</code>.</dd>
+</dl>
+
+<h2 id="album">Album and edition</h2>
+<p>A listen separates the <b>album</b>, the work in general, from the <b>edition</b>, the copy that was on the turntable. Two people who played different pressings of <i>Blue Train</i> listened to the same album, and apps can group them by it.</p>
+<h3>album</h3>
+<dl>
+  <dt><code>title</code>, <code>artist</code> · required</dt>
+  <dd>The album title and artist credit, as shown to people, each up to 256 characters.</dd>
+  <dt><code>artists</code></dt>
+  <dd>Up to 20 credited artists, in credit order, each with a <code>name</code> and optionally an <code>mbArtistId</code> and a <code>discogsArtistId</code>.</dd>
+  <dt><code>year</code></dt>
+  <dd>The year the album was first released.</dd>
+  <dt><code>mbReleaseGroupId</code></dt>
+  <dd>The album's MusicBrainz release group ID.</dd>
+  <dt><code>discogsMasterId</code></dt>
+  <dd>The album's Discogs master release ID.</dd>
+</dl>
+<h3>edition</h3>
+<dl>
+  <dt><code>mbReleaseId</code></dt>
+  <dd>The MusicBrainz release ID of the edition played.</dd>
+  <dt><code>discogsReleaseId</code></dt>
+  <dd>The Discogs release ID of the edition played.</dd>
+  <dt><code>summary</code></dt>
+  <dd>A short description for people, up to 300 characters, such as <code>Vinyl, LP, Reissue · Blue Note BLP 1577 · US · 1958</code>.</dd>
+</dl>
+<p>MusicBrainz IDs are plain lowercase UUIDs, without an <code>mbid:</code> prefix or a URL. Discogs IDs are whole numbers. Include every ID you know: it's how other apps tell that two listens are of the same album.</p>
+
+<h2 id="writing">Writing listens</h2>
+<ul>
+  <li>Write one record per listen, in the <code>am.fermata.listen</code> collection, with a record key the PDS generates (a TID). Keep the record key with your own copy of the listen, so you can update or delete it later.</li>
+  <li>When the listener edits the listen, update the same record; when they delete it, delete the record.</li>
+  <li>Write only listens the person chose to share. Fermata will ask before sharing, and won't share listens still waiting in <b>Heard in Roon</b>.</li>
+  <li>Listening that wasn't really a listen, like a few seconds of a track, doesn't belong here. Fermata counts a Roon listen only when most of the album was played; see <a href="docs.html#counting">What counts as a listen</a>.</li>
+</ul>
+
+<h2 id="reading">Reading listens</h2>
+<ul>
+  <li>Group listens by album using <code>mbReleaseGroupId</code> first, then <code>discogsMasterId</code>, then title and artist.</li>
+  <li>Show <code>listenedAt</code> in its own offset to show the listener's day, or in the reader's time zone for a feed. Hide the time when <code>dateOnly</code> is true.</li>
+  <li>Accept unknown <code>format</code> and <code>player</code> values, and ignore fields you don't recognise. New optional fields may appear.</li>
+  <li><code>notes</code> and <code>tags</code> are written by people: display them as text, never as HTML.</li>
+</ul>
+
+<h2 id="teal">teal.fm plays</h2>
+<p><a href="https://teal.fm">teal.fm</a> defines <code>fm.teal.alpha.feed.play</code>, a record for one track played. An app that knows which tracks were played, as Fermata does for Roon listens, can also write a play for each track so teal.fm apps show it. The two are separate records: a listen doesn't point to its plays, and teal.fm's format is still in alpha and may change.</p>
+<p>The album fields map onto a play like this: <code>album.title</code> to <code>releaseName</code>, the edition's <code>mbReleaseId</code> to <code>releaseMbId</code> (as <code>mbid:&lt;uuid&gt;</code>), and <code>album.artists</code> to <code>artists</code>. The track name, recording ID, duration and time come from the track itself.</p>
+
+<h2 id="schema">Schema files</h2>
+<p>The Lexicon schemas are in two files:</p>
+<ul>
+  <li><a href="lexicons/am.fermata.listen.json"><code>am.fermata.listen</code></a>, the record</li>
+  <li><a href="lexicons/am.fermata.defs.json"><code>am.fermata.defs</code></a>, the album, artist and edition objects</li>
+</ul>
+<p>Their source is in the <a href="https://github.com/keatalay/ListeningDiary/tree/main/lexicons">lexicons folder on GitHub</a>, where you can suggest changes. The <code>am.fermata</code> namespace belongs to the fermata.am domain. Once the schemas are published, AT Protocol tools will find them through the domain's <code>_lexicon.fermata.am</code> DNS record.</p>
+
+<h2 id="stability">Stability</h2>
+<p>After publication the record follows the AT Protocol's rules for changing a schema. New fields may be added, but only optional ones. Existing fields keep their names, types and length limits, and required fields stay required. A change that would break existing records would get a new record type instead.</p>
+</article>
+</div>
+
+<footer>
+  <div class="row"><a href="./">Home</a><a href="https://github.com/keatalay/ListeningDiary">Source on GitHub</a><a href="https://github.com/keatalay/ListeningDiary/releases">Releases</a><a href="atproto.html">AT Protocol records</a><a href="https://github.com/keatalay/ListeningDiary/blob/main/LICENSE">MIT License</a></div>
+  <p>Fermata is not affiliated with, sponsored or endorsed by Roon Labs. Roon is a trademark of its owner.</p>
+  <p>This application uses Discogs’ API but is not affiliated with, sponsored or endorsed by Discogs. ‘Discogs’ is a trademark of Zink Media, LLC. Album details come from MusicBrainz.</p>
+  <p>This site counts visits with <a href="https://www.goatcounter.com/">GoatCounter</a>, without cookies or personal data. The Fermata app itself sends nothing.</p>
+</footer>
+</body>
+</html>
