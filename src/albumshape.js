@@ -49,7 +49,7 @@ function albumShape(db, { artist, title, image_key }) {
     if (s) return s;
   }
   // Albums MusicBrainz doesn't know: the Discogs release filed for credits.
-  const filed = row && row.discogs_credits_from && row.discogs_credits_from !== 'none' ? Number(String(row.discogs_credits_from).split(':')[0]) : null;
+  const filed = row && row.discogs_credits_from && !/^none/.test(row.discogs_credits_from) ? Number(String(row.discogs_credits_from).split(':')[0]) : null;
   if (filed) {
     const d = cached(db, 'discogs_cache', `release:${filed}:v${RELEASE_V}`);
     const s = fromSummary(d && d.info);
