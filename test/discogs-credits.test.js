@@ -184,3 +184,56 @@ test('albums with no master or MusicBrainz entry fall back to a single Discogs r
     assert.equal(JSON.parse(db.prepare('SELECT genres FROM albums WHERE id = ?').get(id).genres).length, 3);
   } finally { delete process.env.DISCOGS_KEY; delete process.env.DISCOGS_SECRET; }
 });
+
+test('personnel come from another pressing when the main release lists only the artist', async () => {
+  process.env.DISCOGS_KEY = 'k'; process.env.DISCOGS_SECRET = 's';
+  try {
+    const db = openDb(':memory:');
+    const id = upsertAlbum(db, { title: 'Speak No Evil', artist: 'Wayne Shorter' });
+    db.prepare('UPDATE albums SET discogs_master_id = 59587 WHERE id = ?').run(id);
+    listen(db, id);
+    const json = body => ({ ok: true, status: 200, headers: { get: () => null }, text: async () => JSON.stringify(body) });
+    const bare = { ...release, extraartists: [], tracklist: release.tracklist.map(t => ({ ...t, extraartists: [] })) };
+    const urls = [];
+    const fetchImpl = async url => {
+      urls.push(url);
+      if (url.endsWith('/masters/59587')) return json({ id: 59587, main_release: 1 });
+      if (url.includes('/masters/59587/versions')) return json({ versions: [{ id: 1 }, { id: 2 }, { id: 3 }], pagination: { page: 1, pages: 1, items: 3 } });
+      if (url.endsWith('/releases/1')) return json({ ...bare, id: 1, master_id: 59587 });
+      if (url.endsWith('/releases/2')) return json({ ...bare, id: 2, master_id: 59587 });
+      if (url.endsWith('/releases/3')) return json({ ...release, id: 3, master_id: 59587 });
+      return { ok: false, status: 404, headers: { get: () => null }, text: async () => '' };
+    };
+    const r = await discogsCredits(db, id, { fetchImpl });
+    assert.equal(r.release_id, 1);
+    assert.equal(r.credits_release_id, 3);
+    const credits = discogsOnlyCredits(db, id);
+    assert.ok(credits.some(c => c.name === 'Ron Carter' && c.kind === 'performer'));
+    assert.ok(!credits.some(c => c.roles.includes('lacquer cut by')), 'another pressing’s lacquer cut isn’t this one’s');
+    assert.equal(needsDiscogs(db, id), false);
+  } finally { delete process.env.DISCOGS_KEY; delete process.env.DISCOGS_SECRET; }
+});
+
+test('albums Discogs had nothing for under an older lookup are looked up again', async () => {
+  process.env.DISCOGS_KEY = 'k'; process.env.DISCOGS_SECRET = 's';
+  try {
+    const db = openDb(':memory:');
+    const id = upsertAlbum(db, { title: 'Speak No Evil', artist: 'Wayne Shorter' });
+    db.prepare("UPDATE albums SET discogs_credits_from = 'none', discogs_master_id = 0, discogs_release_id = 0 WHERE id = ?").run(id);
+    assert.equal(needsDiscogs(db, id), true);
+    const json = body => ({ ok: true, status: 200, headers: { get: () => null }, text: async () => JSON.stringify(body) });
+    const fetchImpl = async url => {
+      if (url.includes('type=master')) return json({ results: [{ id: 59587, type: 'master', title: 'Wayne Shorter - Speak No Evil', uri: '/master/59587' }] });
+      if (url.endsWith('/masters/59587')) return json({ id: 59587, main_release: 1234567 });
+      if (url.endsWith('/releases/1234567')) return json(release);
+      return { ok: false, status: 404, headers: { get: () => null }, text: async () => '' };
+    };
+    const r = await discogsCredits(db, id, { fetchImpl });
+    assert.equal(r.release_id, 1234567);
+    assert.equal(needsDiscogs(db, id), false);
+    // Nothing found by this version stays filed as nothing.
+    const b = upsertAlbum(db, { title: 'Nope', artist: 'Nobody' });
+    await discogsCredits(db, b, { fetchImpl: async url => (url.includes('/database/search') ? json({ results: [] }) : { ok: false, status: 404, headers: { get: () => null }, text: async () => '' }) });
+    assert.equal(needsDiscogs(db, b), false);
+  } finally { delete process.env.DISCOGS_KEY; delete process.env.DISCOGS_SECRET; }
+});

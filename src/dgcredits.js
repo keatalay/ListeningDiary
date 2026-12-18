@@ -9,7 +9,8 @@
 const dg = require('./discogs');
 const { saveDiscogsCredits, discogsOnlyCredits, replaceCredits } = require('./people');
 
-const VERSION = 3; // bump to re-file credits after changing how they're put together (2: album info, 3: pressing + main release)
+const VERSION = 4; // bump to re-file credits after changing how they're put together (2: album info, 3: pressing + main release, 4: other pressings when those have none)
+const FILL_TRIES = 5; // other pressings read, at most, for personnel the main release lacks
 const RELEASE_V = 2; // bump to re-read cached releases after changing what's kept of them
 const MISS_TTL_MS = 7 * 24 * 3600 * 1000;
 const VARIOUS = 194; // Discogs' "Various"
@@ -140,6 +141,11 @@ const masterOf = (db, master, opts) => cached(db, 'master:' + master, async () =
   const body = await dg.request(`/masters/${Number(master)}`, opts);
   return body ? { main_release: body.main_release || null, year: body.year || null } : null;
 });
+// A master's pressings (release ids), oldest first, from the first page.
+const versionIdsOf = (db, master, opts) => cached(db, 'versions:' + master, async () => {
+  const v = await dg.versions(master, { perPage: 25, fetchImpl: opts.fetchImpl });
+  return v ? v.versions.map(x => x.discogs_release_id).filter(Boolean) : null;
+});
 const releaseOf = (db, releaseId, masterInfo, opts) => cached(db, `release:${releaseId}:v${RELEASE_V}`, async () => {
   const body = await dg.request(`/releases/${Number(releaseId)}`, opts);
   return body ? { release_id: body.id, master_id: body.master_id || null, url: body.uri || `https://www.discogs.com/release/${body.id}`,
@@ -148,6 +154,25 @@ const releaseOf = (db, releaseId, masterInfo, opts) => cached(db, `release:${rel
 
 // The album's first release year is its master's, when the release was read without it.
 const withMaster = (info, master) => (info && master && master.year ? { ...info, first_release_date: String(master.year) } : info);
+
+// Whether credit rows name who played or wrote, not just the album's artist
+// (and its pressing's mastering and the like).
+const hasPersonnel = rows => rows.some(r => r.kind === 'performer' || r.kind === 'writing');
+
+// Discogs often keeps a record's personnel on one pressing only (say, the CD)
+// while its main release (the first LP) lists just the artist. The first
+// other pressing that names who played, or null.
+async function creditedVersion(db, master, skip, opts) {
+  const ids = ((await versionIdsOf(db, master, opts)) || []).filter(id => !skip.includes(id)).slice(0, FILL_TRIES);
+  for (const id of ids) {
+    const r = await releaseOf(db, id, null, opts);
+    if (r && hasPersonnel(r.rows)) return r;
+  }
+  return null;
+}
+
+// A filed "nothing on Discogs" from an earlier version of the lookup.
+const staleNone = f => f === 'none' || (/^none:/.test(f) && f !== 'none:' + VERSION);
 
 // The release the user identified the album as, if they did.
 function identifiedRelease(db, albumId) {
@@ -171,7 +196,8 @@ function needsDiscogs(db, albumId) {
   if (!a.f) return true;
   const chosen = identifiedRelease(db, albumId) || chosenRelease(db, albumId);
   if (chosen && a.f !== `${chosen}:${VERSION}`) return true;
-  return a.f !== 'none' && !a.f.endsWith(':' + VERSION);
+  if (/^none/.test(a.f)) return staleNone(a.f);
+  return !a.f.endsWith(':' + VERSION);
 }
 
 // Look the album up on Discogs (through the cache) and file its credits.
@@ -179,6 +205,11 @@ function needsDiscogs(db, albumId) {
 async function discogsCredits(db, albumId, opts = {}) {
   const a = db.prepare('SELECT * FROM albums WHERE id = ?').get(albumId);
   if (!a) return null;
+  // Nothing found last time, by an older lookup: search again from scratch.
+  if (a.discogs_credits_from && staleNone(a.discogs_credits_from) && !a.discogs_identified) {
+    db.prepare('UPDATE albums SET discogs_master_id = NULLIF(discogs_master_id, 0), discogs_release_id = NULLIF(discogs_release_id, 0) WHERE id = ?').run(a.id);
+    a.discogs_master_id = a.discogs_master_id || null; a.discogs_release_id = a.discogs_release_id || null;
+  }
   // A release the user identified the album as comes first.
   let releaseId = a.discogs_identified && a.discogs_release_id ? a.discogs_release_id : chosenRelease(db, a.id), masterInfo = null;
   if (a.discogs_identified && a.discogs_master_id) masterInfo = await masterOf(db, a.discogs_master_id, opts);
@@ -204,9 +235,9 @@ async function discogsCredits(db, albumId, opts = {}) {
       releaseId = single || null;
     }
   }
-  if (!releaseId) { saveDiscogsCredits(db, a.id, [], 'none'); return null; }
+  if (!releaseId) { saveDiscogsCredits(db, a.id, [], 'none:' + VERSION); return null; }
   const rel = await releaseOf(db, releaseId, masterInfo, opts);
-  if (!rel) { saveDiscogsCredits(db, a.id, [], 'none'); return null; }
+  if (!rel) { saveDiscogsCredits(db, a.id, [], 'none:' + VERSION); return null; }
   // A pressing often lists little or no personnel; its master's main release
   // usually has the full credits, so those are added.
   let rows = rel.rows, mainId = null;
@@ -218,6 +249,11 @@ async function discogsCredits(db, albumId, opts = {}) {
       if (main) { rows = mergeCredits(rel.rows, main.rows); mainId = main.release_id; }
     }
   }
+  let fillId = null;
+  if (!hasPersonnel(rows) && masterId) {
+    const fill = await creditedVersion(db, masterId, [rel.release_id, mainId].filter(Boolean), opts);
+    if (fill) { rows = mergeCredits(rows, fill.rows); fillId = fill.release_id; }
+  }
   saveDiscogsCredits(db, a.id, rows, `${releaseId}:${VERSION}`);
   // Genres and year from Discogs when MusicBrainz has none.
   if (rel.info.genres.length) {
@@ -225,7 +261,7 @@ async function discogsCredits(db, albumId, opts = {}) {
   }
   const year = parseInt(rel.info.first_release_date, 10);
   if (year) db.prepare('UPDATE albums SET year = COALESCE(year, ?) WHERE id = ?').run(year, a.id);
-  return { release_id: rel.release_id, url: rel.url, main_release_id: mainId };
+  return { release_id: rel.release_id, url: rel.url, main_release_id: mainId, credits_release_id: fillId };
 }
 
 // Everything the album and Now Playing pages show from Discogs: the release,
@@ -328,7 +364,7 @@ function forgetIdentification(db, albumId) {
 // The source of an album's filed Discogs credits, from the cache only.
 function filedRelease(db, albumId) {
   const a = db.prepare('SELECT discogs_credits_from AS f FROM albums WHERE id = ?').get(albumId);
-  const id = a && a.f && a.f !== 'none' ? Number(a.f.split(':')[0]) : null;
+  const id = a && a.f && !/^none/.test(a.f) ? Number(a.f.split(':')[0]) : null;
   return id ? { release_id: id, url: `https://www.discogs.com/release/${id}` } : null;
 }
 

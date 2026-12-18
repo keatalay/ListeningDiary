@@ -88,7 +88,7 @@ function saveCredits(db, albumId, info) {
   return true;
 }
 
-// Replace an album's Discogs credits (rows from src/dgcredits.js). from: '<release id>:<version>' or 'none'.
+// Replace an album's Discogs credits (rows from src/dgcredits.js). from: '<release id>:<version>' or 'none:<version>'.
 function saveDiscogsCredits(db, albumId, rows, from) {
   const cur = db.prepare('SELECT discogs_credits_from FROM albums WHERE id = ?').get(albumId);
   if (!cur || cur.discogs_credits_from === from) return false;
