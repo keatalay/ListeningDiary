@@ -41,6 +41,9 @@ const DEFAULTS = {
   continueHours: num(process.env.CONTINUE_HOURS, 6),
 };
 
+// A track first seen this far in (seconds) continues an earlier play of it.
+const RESUME_SECONDS = 5;
+
 function num(v, d) { const n = Number(v); return v === undefined || v === '' || Number.isNaN(n) ? d : n; }
 
 function nowPlayingInfo(zone) {
@@ -218,7 +221,11 @@ class ListenTracker extends EventEmitter {
       else if (st.session && this._isRestart(st.session, info)) { this._endSession(st); repeat = true; }
       if (!st.session) st.session = this._adoptSession(st, info) ||
         { identity: albumIdentity(info), album: info.album, image_key: info.image_key, started_at: now, tracks: [], repeat };
-      st.track = { ...info, played: 0, started_at: now };
+      st.track = { ...info, played: 0, started_at: now, start_seek: info.seek || 0 };
+      // Tracks of this album played just before (say, before the app
+      // restarted): shown and counted with the session from the start.
+      const s = st.session;
+      if (!s.tracks.length && !s.repeat && !s.folded && s.earlier === undefined) s.earlier = this._earlierTracks(st, { ...s, tracks: [st.track] });
       // A new track starts at its beginning unless Roon says otherwise; Roon
       // often sends the new track before its first seek update, and the old
       // track's position would otherwise carry over.
@@ -292,6 +299,10 @@ class ListenTracker extends EventEmitter {
     let i = rows.length;
     while (i > 0 && normalize(rows[i - 1].album) === s.identity) i--;
     const run = rows.slice(i);
+    // Picked up partway into the track the run stopped on (the app restarted
+    // or was updated mid-track): the same play-through, not a fresh start.
+    const resumed = run.length && s.tracks[0].start_seek >= RESUME_SECONDS && run[run.length - 1].track === s.tracks[0].track;
+    if (resumed) return run.map(r => ({ ...r, played: r.played_seconds, length: r.length_seconds, started_at: new Date(r.started_at), ended_at: new Date(r.ended_at) }));
     if (this._startsOver(s, run, s.tracks) || (run.length && run[0].track === s.tracks[0].track)) return [];
     return run.map(r => ({ ...r, played: r.played_seconds, length: r.length_seconds, started_at: new Date(r.started_at), ended_at: new Date(r.ended_at) }));
   }
@@ -392,7 +403,7 @@ class ListenTracker extends EventEmitter {
     if (!s || s.saved) return;
     const all = st.track ? [...s.tracks, st.track] : s.tracks;
     if (!all.length) return;
-    if (!this._check(s, all).ok) return;
+    if (!this._check(s, [...this._unfolded(s), ...all]).ok) return;
     const prev = this._continuedListen(st, { ...s, tracks: all }, pickAlbumArtist(all));
     if (prev) { s.saved = prev.id; this.emit('change'); return; } // tracks get added to it when the session ends
     const id = this._record(st, now, 'pending');
@@ -429,12 +440,16 @@ class ListenTracker extends EventEmitter {
     return id;
   }
 
+  // Earlier tracks not yet folded into the session (see _earlierTracks).
+  _unfolded(s) { return s.folded || s.repeat ? [] : (s.earlier || []); }
+
   // For the status endpoint: what's in progress right now. played_seconds is
   // actual playing time on the album so far (pauses excluded), as of `now`.
   current(now = new Date()) {
     return [...this.zones.values()].filter(st => st.session).map(st => {
-      let played = st.session.tracks.reduce((a, t) => a + t.played, 0);
-      let all = st.session.tracks;
+      const earlier = this._unfolded(st.session);
+      let all = [...earlier, ...st.session.tracks];
+      let played = all.reduce((a, t) => a + t.played, 0);
       if (st.track) {
         let cur = st.track.played;
         if (st.playing && st.lastAt) cur += Math.max(0, (now - st.lastAt) / 1000);
@@ -460,7 +475,7 @@ class ListenTracker extends EventEmitter {
         image_key: (t && t.image_key) || st.session.image_key || null,
         track_length: t && t.length ? Math.round(t.length) : null,
         track_seek: seek == null ? null : Math.round(seek),
-        tracks: st.session.tracks.length + (st.track ? 1 : 0),
+        tracks: new Set(all.map(x => x.track)).size,
         started_at: st.session.started_at.toISOString(),
         played_seconds: Math.round(played),
         // Whether it's already long enough to land in the review queue when it ends.

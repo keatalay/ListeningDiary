@@ -215,3 +215,28 @@ test('replaying one favourite track mid-album stays one listen', () => {
   s.stop(31 * 60);
   assert.equal(s.listens().length, 1);
 });
+
+test('a track picked up mid-way after an app restart continues the earlier play', () => {
+  const db = openDb(':memory:');
+  const opts = { albumShape: () => ({ seconds: 1308 + 1038, tracks: 2 }) };
+  const T = [{ title: 'Aspect-Prominent', length: 1308 }, { title: 'Tense-Prominent', length: 1038 }];
+  const zone = (tr, seek) => ({ zone_id: 'z', display_name: 'MXN10', state: 'playing', now_playing: { length: tr.length, seek_position: seek, image_key: 'k',
+    three_line: { line1: tr.title, line2: 'Oren Ambarchi', line3: 'Prophetic Perfect Tense' } } });
+  let t = new Date('2026-12-18T16:07:00Z');
+  const run = (tk, tr, from, secs) => { for (let s = 0; s <= secs; s += 10) tk.update([zone(tr, from + s)], new Date(t.getTime() + s * 1000)); t = new Date(t.getTime() + secs * 1000); };
+  const a = new ListenTracker(db, opts);
+  run(a, T[0], 0, 1140);
+  a.flush(t); // quit to update: 19 minutes isn't 75% of the album yet
+  assert.equal(listListens(db, { status: 'pending' }).length, 0);
+  t = new Date(t.getTime() + 30000);
+  const b = new ListenTracker(db, opts);
+  run(b, T[0], 1170, 130);
+  const cur = b.current(t)[0];
+  assert.equal(cur.played_seconds, 1270);
+  assert.equal(cur.tracks, 1);
+  run(b, T[1], 0, 600);
+  const l = listListens(db, { status: 'pending' });
+  assert.equal(l.length, 1);
+  assert.equal(l[0].listened_at, '2026-12-18T16:07:00.000Z');
+  assert.equal(b.current(t)[0].saved_listen_id, l[0].id);
+});
