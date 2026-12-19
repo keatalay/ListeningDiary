@@ -6,6 +6,11 @@ const path = require('path');
 const Database = require('better-sqlite3');
 const { tagWhere, TAGS_COLUMN } = require('./tags');
 
+// Display columns for a listen (l) joined with its album (a): the cover of the
+// listen's Discogs pressing when it has one (src/pressingart.js), else the
+// album's, plus the album's own.
+const ARTWORK_COLUMNS = "COALESCE(NULLIF(l.pressing_artwork_url, ''), a.artwork_url) AS artwork_url, a.artwork_url AS album_artwork_url";
+
 const BASE_SCHEMA = `
 CREATE TABLE IF NOT EXISTS albums (
   id INTEGER PRIMARY KEY,
@@ -160,7 +165,7 @@ function listListens(db, { limit = 200, before = null, beforeId = null, after = 
   where.push(...tagWhere(tag, p));
   if (albumId != null) { p.albumId = Number(albumId); where.push('l.album_id = @albumId'); }
   where.push(...searchWhere(q, p));
-  const rows = db.prepare(`SELECT l.*, a.title AS album_title, a.artist AS album_artist, a.year, a.artwork_url, a.genres,
+  const rows = db.prepare(`SELECT l.*, a.title AS album_title, a.artist AS album_artist, a.year, ${ARTWORK_COLUMNS}, a.genres,
       (SELECT json_group_array(id) FROM (SELECT id FROM listen_photos ph WHERE ph.listen_id = l.id ORDER BY id)) AS photo_ids,
       ${TAGS_COLUMN}
     FROM listens l JOIN albums a ON a.id = l.album_id
@@ -261,4 +266,4 @@ function rejectListens(db, ids = null) {
   })();
 }
 
-module.exports = { openDb, upsertAlbum, insertListen, listListens, listenMonths, listGenres, listAlbums, albumDetail, countPending, acceptListens, rejectListens, normalize, matchKey };
+module.exports = { ARTWORK_COLUMNS, openDb, upsertAlbum, insertListen, listListens, listenMonths, listGenres, listAlbums, albumDetail, countPending, acceptListens, rejectListens, normalize, matchKey };

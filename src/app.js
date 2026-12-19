@@ -21,7 +21,7 @@ function startApp({ dataDir, port, roonCore, roonDisabled = false, advertise = p
   port = Number(port || process.env.PORT || 8080);
 
   return new Promise((resolve, reject) => {
-    const ctx = { db, tracker, roon, port, dataDir: dataDir || (dbPath && dbPath !== ':memory:' ? path.dirname(dbPath) : null) };
+    const ctx = { db, tracker, roon, port, log, dataDir: dataDir || (dbPath && dbPath !== ':memory:' ? path.dirname(dbPath) : null) };
     const web = createServer(ctx);
     const server = web.listen(port);
     server.once('error', reject);

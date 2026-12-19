@@ -2,7 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const express = require('express');
-const { listListens, listenMonths, listGenres, listAlbums, albumDetail, countPending, acceptListens, rejectListens } = require('./db');
+const { ARTWORK_COLUMNS, listListens, listenMonths, listGenres, listAlbums, albumDetail, countPending, acceptListens, rejectListens } = require('./db');
 const { listTags, listenTags, setListenTags } = require('./tags');
 const { albumInfo } = require('./mbinfo');
 const { albumAbout } = require('./wikipedia');
@@ -45,6 +45,10 @@ function createServer(ctx) {
   const changed = () => { changedTimer = later(changedTimer, 150, () => send('changed', { pending_review: countPending(ctx.db) })); };
   const nowPlaying = () => { npTimer = later(npTimer, 250, () => send('nowplaying', status())); };
   app.locals.notifyChanged = () => changed();
+  // Covers of the pressings picked for listens (src/pressingart.js): filled in
+  // after changes and once shortly after start.
+  const covers = ctx.pressingCovers || require('./pressingart').createPressingCovers({ db: ctx.db, onChange: changed, log: ctx.log || (() => {}) });
+  { const t = setTimeout(() => covers.fill(), 5000); if (t.unref) t.unref(); }
   if (ctx.tracker && ctx.tracker.on) {
     ctx.tracker.on('listen', changed);
     ctx.tracker.on('change', nowPlaying);
@@ -66,6 +70,8 @@ function createServer(ctx) {
       if (req.method === 'DELETE' || /\/review\/reject/.test(req.path)) { try { require('./photos').sweep(ctx); } catch { /* best effort */ } }
       // A listen added by hand: look its album up in the background soon.
       if (ctx.prefetch) { const t = setTimeout(() => { try { ctx.prefetch.sweep(); } catch { /* shutting down */ } }, 2000); t.unref(); }
+      // A listen saved with a pressing, or given another: fetch that pressing's cover.
+      covers.fill();
     });
     next();
   });
@@ -136,7 +142,7 @@ function createServer(ctx) {
   // One listen with its album and the tracks heard (Roon).
   app.get('/api/listens/:id', (req, res, next) => {
     if (!/^\d+$/.test(req.params.id)) return next(); // e.g. /api/listens/months
-    const l = ctx.db.prepare(`SELECT l.*, a.title AS album_title, a.artist AS album_artist, a.year, a.artwork_url
+    const l = ctx.db.prepare(`SELECT l.*, a.title AS album_title, a.artist AS album_artist, a.year, ${ARTWORK_COLUMNS}
       FROM listens l JOIN albums a ON a.id = l.album_id WHERE l.id = ?`).get(Number(req.params.id));
     if (!l) return res.status(404).json({ error: 'no such listen' });
     l.tracks = ctx.db.prepare('SELECT track, artist, played_seconds, length_seconds, started_at FROM track_plays WHERE listen_id = ? ORDER BY started_at, id').all(l.id);
@@ -166,6 +172,8 @@ function createServer(ctx) {
     if (l.source === 'manual' && 'discogs_release_id' in b) {
       set.discogs_release_id = b.discogs_release_id ? parseInt(b.discogs_release_id, 10) || null : null;
       set.edition = set.discogs_release_id ? text(b.edition, 300) : null;
+      // A different pressing: its own cover is looked up again.
+      if (set.discogs_release_id !== l.discogs_release_id) set.pressing_artwork_url = null;
     }
     if ('tags' in b && !Array.isArray(b.tags)) return res.status(400).json({ error: 'tags must be a list' });
     const cols = Object.keys(set);

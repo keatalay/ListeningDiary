@@ -111,7 +111,7 @@ async function setupPressing() {
   if (!masterId) { $('pressingBox').hidden = !l.edition; $('pressing').replaceChildren(); return; }
   $('pressingBox').hidden = !LD.pressingFormats.has($('format').value);
   picker = LD.pressingPicker($('pressing'), { masterId, format: $('format').value, selectedId: l.discogs_release_id,
-    onChange: v => { pressing = v; $('pressingNow').textContent = v ? v.summary : 'Not set.'; changed(0); } });
+    onChange: v => { pressing = v; $('pressingNow').textContent = v ? v.summary : 'Not set.'; showCover(v ? v.thumb : l.album_artwork_url); changed(0); } });
 }
 document.getElementById('pressingToggle').onclick = () => {
   const p = document.getElementById('pressing');
@@ -147,6 +147,12 @@ LD.api('/api/formats').then(fs => { $('format').replaceChildren(...fs.map(f => e
 // Edits save by themselves shortly after you stop typing (and when you leave
 // the field or the page), with the state shown next to the fields.
 let saveTimer = null, saving = null;
+// The picked pressing's cover right away (its small one; the full size
+// arrives once the diary has looked it up).
+function showCover(url) {
+  const link = document.querySelector('.listen-head > a');
+  if (link && url) link.replaceChildren(LD.cover(url, 300));
+}
 function state(text, cls = '') { $('msg').textContent = text; $('msg').className = 'save-state ' + cls; }
 function changed(delay = 900) {
   dirty = true; $('retry').hidden = true;

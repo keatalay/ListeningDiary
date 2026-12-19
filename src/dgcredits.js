@@ -152,6 +152,13 @@ const releaseOf = (db, releaseId, masterInfo, opts) => cached(db, `release:${rel
     rows: releaseCredits(body), info: releaseInfo(body, masterInfo) } : null;
 });
 
+// The front cover of one pressing (a listen's), or null when Discogs has no
+// image for it. Shares the release cache with credit lookups.
+async function pressingCover(db, releaseId, opts = {}) {
+  const r = await releaseOf(db, releaseId, null, opts);
+  return (r && r.info && r.info.cover_url) || null;
+}
+
 // The album's first release year is its master's, when the release was read without it.
 const withMaster = (info, master) => (info && master && master.year ? { ...info, first_release_date: String(master.year) } : info);
 
@@ -368,4 +375,4 @@ function filedRelease(db, albumId) {
   return id ? { release_id: id, url: `https://www.discogs.com/release/${id}` } : null;
 }
 
-module.exports = { parseLink, lookupLink, identifyAlbum, markIdentified, forgetIdentification, identifiedRelease, albumDiscogs, releaseInfo, durationMs, discogsCredits, needsDiscogs, filedRelease, releaseCredits, mergeCredits, readRole, splitRoles, VERSION };
+module.exports = { pressingCover, parseLink, lookupLink, identifyAlbum, markIdentified, forgetIdentification, identifiedRelease, albumDiscogs, releaseInfo, durationMs, discogsCredits, needsDiscogs, filedRelease, releaseCredits, mergeCredits, readRole, splitRoles, VERSION };

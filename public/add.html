@@ -204,8 +204,13 @@ async function setupPressing(r) {
     return;
   }
   if (!master) return;
-  picker = LD.pressingPicker($('pressing'), { masterId: master, format: $('format').value, onChange: v => { pressing = v; } });
+  picker = LD.pressingPicker($('pressing'), { masterId: master, format: $('format').value, onChange: v => { pressing = v; showChosenArt(v && v.thumb); } });
   $('pressingBox').hidden = !LD.pressingFormats.has($('format').value);
+}
+// The chosen album shows the picked pressing's cover (that's what the diary will show).
+function showChosenArt(url) {
+  const art = $('chosen').querySelector('.art');
+  if (art && chosen) art.outerHTML = artImg(url || chosen.artwork_url);
 }
 $('format').addEventListener('change', () => {
   if (chosen && chosen.identified && chosen.identified.link_type === 'release') { $('pressingBox').hidden = !LD.pressingFormats.has($('format').value); return; }
@@ -213,6 +218,7 @@ $('format').addEventListener('change', () => {
   $('pressingBox').hidden = !LD.pressingFormats.has($('format').value);
   picker.setFormat($('format').value);
   pressing = null;
+  showChosenArt(null);
 });
 
 // ---- Identify manually via Discogs: paste a release or master link ----
