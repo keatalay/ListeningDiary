@@ -3,6 +3,7 @@
 // create/edit/delete of listens that did not come from Roon.
 const path = require('path');
 const express = require('express');
+const { ARTWORK_COLUMNS } = require('../db');
 
 const FORMATS = [
   { id: 'vinyl', label: 'Vinyl' },
@@ -140,7 +141,7 @@ function createRouter(deps = {}) {
     return id;
   }
 
-  const selectListen = `SELECT l.*, a.title AS album_title, a.artist AS album_artist, a.year AS album_year, a.artwork_url
+  const selectListen = `SELECT l.*, a.title AS album_title, a.artist AS album_artist, a.year AS album_year, ${ARTWORK_COLUMNS}
     FROM listens l JOIN albums a ON a.id = l.album_id WHERE l.id = ?`;
 
   router.post('/api/manual-listens', (req, res, next) => {
@@ -194,7 +195,7 @@ function createRouter(deps = {}) {
 
   router.get('/api/manual-listens/recent', (req, res, next) => {
     try {
-      const rows = getDb(req).prepare(`SELECT l.*, a.title AS album_title, a.artist AS album_artist, a.artwork_url
+      const rows = getDb(req).prepare(`SELECT l.*, a.title AS album_title, a.artist AS album_artist, ${ARTWORK_COLUMNS}
         FROM listens l JOIN albums a ON a.id = l.album_id WHERE l.source = 'manual'
         ORDER BY l.created_at DESC LIMIT 10`).all();
       res.json(rows);
